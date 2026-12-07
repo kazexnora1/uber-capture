@@ -49,6 +49,27 @@
     ]
   },
 
+  /* サブ拠点マスター（2026-12-08生成）。places.json の店舗クラスタ＋手動追加から構築。
+     立川駅を本拠点とし、圏外ドロップ時に最寄りの待機拠点と立川への戻り時間を読み上げる。
+     [名称, lat, lng, 戻り分]。戻り分は道路距離（直線×1.25）×6.8分/km で事前計算した値。
+     時間帯別の営業店舗数（openStores）は v1 では使わない（将来拡張）。 */
+  SUBHUB_HOME: { name: '立川駅', lat: 35.6980, lng: 139.4135 },
+  SUBHUB_IN_ZONE_KM: 1.2,
+  SUBHUB_RANGE_KM: 1.5,
+  SUBHUB_HUBS: [
+    ['国分寺駅', 35.70009, 139.48035, 51],
+    ['国立駅', 35.69792, 139.44661, 25],
+    ['日野駅', 35.67895, 139.39443, 23],
+    ['豊田駅', 35.66074, 139.38107, 43],
+    ['小平駅', 35.73672, 139.48818, 68],
+    ['玉川上水駅', 35.73214, 139.41807, 32],
+    ['西立川駅', 35.70161, 139.39601, 14],
+    ['西国立駅', 35.69356, 139.42569, 10],
+    ['モリタウン昭島', 35.71372, 139.36281, 42],
+    ['東中神駅', 35.70659, 139.38433, 24],
+    ['立川駅', 35.69800, 139.41350, 0]
+  ],
+
   /* 全件のマスター（スプレッドシート）。IDはスクリプトプロパティに保存される */
   SHEET_PROP: 'UBERLOG_SHEET_ID',
   SHEET_NAME: 'requests',
@@ -98,6 +119,8 @@
       res.address = p.address || '';
       res.view = mod.view(p);
       res.speak = mod.speak(p);
+      // サブ拠点の判定を読み上げに足す。失敗しても通常の読み上げは壊さない。
+      try { var sh = this.subHubSpeak_(p.address); if (sh) res.speak = res.speak + '。' + sh; } catch (shErr) {}
       res.ok = !!(p.store && p.address);
 
       // 重複判定と書き込みは、2つのリクエストがほぼ同時に来ても
@@ -339,6 +362,40 @@
       status: 'ok', km: Math.round(r.km * 10) / 10, half: this.CORRIDOR.halfKm,
       inside: r.km <= this.CORRIDOR.halfKm, near: r.near
     };
+  },
+
+  /**
+   * サブ拠点の読み上げ文を作る（キャプチャ応答の speak に足す用）。
+   * ドロップ先が立川駅から SUBHUB_IN_ZONE_KM 以内なら ''（サブ不要）、
+   * 圏外で SUBHUB_RANGE_KM 以内に拠点があれば「サブ、○○駅、戻り○分」、無ければ「サブなし」。
+   * 住所→座標は api_dropCheck と同じく dropgeo.json にキャッシュする。
+   * APIキーが無い・ジオコーディングに失敗したら ''（読み上げには何も足さない）。
+   */
+  subHubSpeak_: function (address) {
+    if (!address) return '';
+    var key = this.normKey(address);
+    var cache = this.readJson(this.DROPGEO_FILE, {});
+    var g = cache[key];
+    if (!g) {
+      var apiKey = PropertiesService.getScriptProperties().getProperty('MAPS_API_KEY');
+      if (!apiKey) return '';
+      g = this.geocode(address, apiKey);
+      if (!g) return '';
+      var keys = Object.keys(cache);
+      if (keys.length >= 300) delete cache[keys[0]];   // 古いものから捨てる
+      cache[key] = g;
+      this.writeJson(this.DROPGEO_FILE, cache);
+    }
+    var home = this.SUBHUB_HOME;
+    if (this.haversineKm(g.lat, g.lng, home.lat, home.lng) <= this.SUBHUB_IN_ZONE_KM) return '';
+    var best = null, bestKm = Infinity;
+    for (var i = 0; i < this.SUBHUB_HUBS.length; i++) {
+      var h = this.SUBHUB_HUBS[i];
+      var d = this.haversineKm(g.lat, g.lng, h[1], h[2]);
+      if (d < bestKm) { bestKm = d; best = h; }
+    }
+    if (!best || bestKm > this.SUBHUB_RANGE_KM) return 'サブなし';
+    return 'サブ、' + best[0] + '、戻り' + best[3] + '分';
   },
 
   /**
