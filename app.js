@@ -121,6 +121,8 @@
       res.speak = mod.speak(p);
       // サブ拠点の判定を読み上げに足す。失敗しても通常の読み上げは壊さない。
       try { var sh = this.subHubSpeak_(p.address); if (sh) res.speak = res.speak + '。' + sh; } catch (shErr) {}
+      // 追加（追い）なら、ベースと合算したスタック合計も読み上げに足す。失敗しても通常の読み上げは壊さない。
+      try { var stk = this.stackSpeak_(p); if (stk) res.speak = res.speak + '。' + stk; } catch (stkErr) {}
       res.ok = !!(p.store && p.address);
 
       // 重複判定と書き込みは、2つのリクエストがほぼ同時に来ても
@@ -396,6 +398,41 @@
     }
     if (!best || bestKm > this.SUBHUB_RANGE_KM) return 'サブなし';
     return 'サブ、' + best[0] + '、戻り' + best[3] + '分';
+  },
+
+  /**
+   * 追加（追い）配達の読み上げ用に、スタック合計（ベース＋追加すべて）を作る。
+   * 追加の表示価格・分は増分のみ（2026-12-08 検証済み）なので、ベースと合算して初めて総量が分かる。
+   * ベースが見つからない・90分を超える・完了済み・数値が欠けているときは ''（何も足さない）。
+   * この時点では現在のキャプチャはまだ履歴に入っていない（appendHistory は後段）ため、
+   * 履歴からはベースと先行する追加だけを読み、現在の p は引数から足す。
+   */
+  stackSpeak_: function (p) {
+    if (!p || !p.isAdditional) return '';
+    if (p.price == null || p.minutes == null) return '';
+    var history = this.readJson(this.HISTORY_FILE, []);
+    var totalPrice = p.price, totalMinutes = p.minutes;
+    var base = null;
+    for (var i = 0; i < history.length; i++) {
+      var h = history[i];
+      if (h.additional) {
+        // リトライで同じ追加が既に記録されていたら、その分は二重に数えない
+        if (i === 0 && (h.store || '') === (p.store || '') && (h.address || '') === (p.address || '') && h.price === p.price) continue;
+        totalPrice += (h.price != null ? h.price : 0);
+        totalMinutes += (h.minutes != null ? h.minutes : 0);
+        continue;
+      }
+      base = h;
+      break;
+    }
+    if (!base) return '';
+    var t = this.parseStampSec_(base.reqAt || (base.ts + ':00'));
+    if (!t || Date.now() - t.getTime() > 90 * 60000) return '';
+    if (base.doneAt) return '';
+    if (base.price == null || base.minutes == null) return '';
+    totalPrice += base.price;
+    totalMinutes += base.minutes;
+    return '合計' + totalMinutes + '分、' + totalPrice + '円';
   },
 
   /**
