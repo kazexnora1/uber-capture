@@ -1398,5 +1398,21 @@ loadCorridor();
 centerOnMe(true);
 loadData();
 </script>
+
+<style>
+/* 共通タブバー（住所入力/配達情報/マップ） */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;
+  background:rgba(255,255,255,.96);border-top:1px solid #d9dee6;
+  padding-bottom:env(safe-area-inset-bottom,0px);backdrop-filter:blur(8px);}
+.tabbar a{flex:1;text-align:center;padding:14px 0 12px;font-size:15px;font-weight:700;
+  color:#5b6472;text-decoration:none;-webkit-tap-highlight-color:transparent;}
+.tabbar a.active{color:#2563eb;box-shadow:inset 0 3px 0 #2563eb;}
+@media (prefers-color-scheme:dark){
+  .tabbar{background:rgba(22,24,29,.96);border-top-color:#333945;}
+  .tabbar a{color:#9aa3b2;} .tabbar a.active{color:#6ea8ff;box-shadow:inset 0 3px 0 #6ea8ff;}
+}
+</style>
+<nav class="tabbar"><a href="address.html">住所入力</a><a href="ui.html">配達情報</a><a href="map.html" class="active">マップ</a></nav>
+<style>body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px));}</style>
 </body>
 </html>
