@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8faf9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0f0d">
+<title>配達履歴</title>
+<style>
+  /* ============================================================
+     方向性 A Minimal運用（試作既定）
+     グレースケール＋緑アクセント1色 / 角丸12px / 影なし・境界線のみ
+     トークンは2層: プリミティブ（番号スケール）→ セマンティック（役割名・面と文字は対）
+     方向性を変えるときは --radius と緑プリミティブ、セマンティック層の割当だけを替える
+     色は oklch。コントラストは生成時に計算検証済み（重要情報7:1以上、補助4.5:1以上）
+     ============================================================ */
+  :where(html){
+    /* --- プリミティブ層（Open Props式・番号スケール。コンポーネントから直接参照しない） --- */
+    --gray-0:oklch(1 0 0);
+    --gray-1:oklch(.982 .003 160);
+    --gray-2:oklch(.945 .005 160);
+    --gray-3:oklch(.90 .006 160);
+    --gray-4:oklch(.82 .008 160);
+    --gray-5:oklch(.78 .010 160);
+    --gray-6:oklch(.72 .010 160);
+    --gray-7:oklch(.66 .012 160);
+    --gray-8:oklch(.52 .012 160);
+    --gray-9:oklch(.46 .012 160);
+    --gray-10:oklch(.40 .014 160);
+    --gray-11:oklch(.32 .012 160);
+    --gray-12:oklch(.27 .010 160);
+    --gray-13:oklch(.215 .010 160);
+    --gray-14:oklch(.165 .008 160);
+    --green-1:oklch(.95 .03 152);
+    --green-2:oklch(.80 .135 152);
+    --green-3:oklch(.41 .115 152);
+    --green-4:oklch(.30 .05 152);
+    --green-5:oklch(.20 .04 152);
+    --red-1:oklch(.78 .14 27);
+    --red-2:oklch(.45 .17 27);
+    --size-1:4px; --size-2:8px; --size-3:12px; --size-4:16px; --size-5:20px; --size-6:24px;
+    --ease-out-3:cubic-bezier(.22,1,.36,1);
+    /* ドラッグ中だけの浮き表示（装飾ではなく操作状態の提示） */
+    --shadow-drag:0 10px 24px oklch(.2 .01 160 / .28);
+
+    /* --- セマンティック層（shadcn/ui式・面には必ず対の -foreground） --- */
+    --background:var(--gray-1);
+    --foreground:var(--gray-13);
+    --card:var(--gray-0);
+    --card-foreground:var(--gray-13);
+    --muted:var(--gray-2);
+    --muted-foreground:var(--gray-10);
+    --primary:var(--green-3);
+    --primary-foreground:var(--gray-0);
+    --accent:var(--green-1);
+    --accent-foreground:var(--green-3);
+    --destructive:var(--red-2);
+    --destructive-foreground:var(--gray-0);
+    --border:var(--gray-6);
+    --input:var(--gray-6);
+    --ring:var(--green-3);
+    --faint:var(--gray-8); /* 未確定プレースホルダ・無効状態のみ（補助情報） */
+
+    /* 角丸は単一 --radius から派生 */
+    --radius:12px;
+    --radius-sm:calc(var(--radius) * .67);
+    --radius-md:var(--radius);
+    --radius-lg:calc(var(--radius) * 1.33);
+    --radius-full:999px;
+
+    /* 屋外寸法（shadcnのsizeを読み替え） */
+    --touch-sm:48px; --touch-md:56px; --touch-lg:64px;
+
+    color-scheme:light dark;
+  }
+  @media (prefers-color-scheme: dark){
+    :where(html){
+      /* 夜ダーク: セマンティック層の割当だけを差し替える */
+      --background:var(--gray-14);
+      --foreground:var(--gray-1);
+      --card:var(--gray-13);
+      --card-foreground:var(--gray-1);
+      --muted:var(--gray-12);
+      --muted-foreground:var(--gray-5);
+      --primary:var(--green-2);
+      --primary-foreground:var(--green-5);
+      --accent:var(--green-4);
+      --accent-foreground:var(--green-2);
+      --destructive:var(--red-1);
+      --destructive-foreground:var(--gray-14);
+      --border:var(--gray-9);
+      --input:var(--gray-9);
+      --ring:var(--green-2);
+      --faint:var(--gray-7);
+      --shadow-drag:0 10px 24px oklch(0 0 0 / .6);
+    }
+  }
+
+  /* --- 意味色の拡張（ピック=青 / ドロップ・警告=赤 / メモ=琥珀 / 良=緑アクセント） --- */
+  :where(html){
+    --blue-1:oklch(.95 .025 250); --blue-2:oklch(.80 .09 250);
+    --blue-3:oklch(.42 .13 250);  --blue-4:oklch(.30 .07 250);
+    --amber-1:oklch(.96 .035 85); --amber-2:oklch(.82 .10 85);
+    --amber-4:oklch(.32 .06 70);
+    --pick:var(--blue-1); --pick-line:oklch(.68 .08 250); --pick-foreground:var(--blue-3);
+    --drop:oklch(.95 .025 27); --drop-line:oklch(.70 .09 27); --drop-foreground:oklch(.42 .17 27);
+    --memo:var(--amber-1); --memo-line:oklch(.70 .09 85);
+    --info:var(--green-1); --info-line:oklch(.66 .08 152);
+    /* JS内のインライン参照（var(--good)等）向けの意味エイリアス */
+    --good:var(--primary); --warn:var(--destructive); --link:var(--blue-3);
+    --ink:var(--foreground); --surface:var(--card); --line:var(--border);
+  }
+  @media (prefers-color-scheme: dark){
+    :where(html){
+      --pick:var(--blue-4); --pick-line:var(--blue-2); --pick-foreground:var(--blue-2);
+      --drop:oklch(.25 .05 27); --drop-line:var(--red-1); --drop-foreground:var(--red-1);
+      --memo:var(--amber-4); --memo-line:var(--amber-2);
+      --info:var(--green-4); --info-line:var(--green-2);
+      --link:var(--blue-2);
+    }
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    font-size:16px;font-feature-settings:"tnum" 1;-webkit-text-size-adjust:100%;}
+  button{font-family:inherit;cursor:pointer;touch-action:manipulation;}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+    outline:3px solid var(--ring);outline-offset:2px;}
+  @media (prefers-reduced-motion: reduce){ *{animation:none !important;transition:none !important;} }
+
+  .wrap{max-width:520px;margin:0 auto;padding:var(--size-3) var(--size-3) var(--size-4);}
+  .card{background:var(--card);color:var(--card-foreground);border:1.5px solid var(--border);
+    border-radius:var(--radius-lg);overflow:hidden;}
+  .card + .card{margin-top:var(--size-3);}
+  .card.swap{animation:fade .16s ease-out;}
+  @keyframes fade{from{opacity:.35}to{opacity:1}}
+  .nav{display:flex;align-items:center;gap:var(--size-2);padding:var(--size-2);
+    border-bottom:1.5px solid var(--border);}
+  .nav button{flex:0 0 auto;width:56px;height:56px;font-size:22px;line-height:1;
+    color:var(--foreground);background:var(--muted);border:1.5px solid var(--border);
+    border-radius:var(--radius-md);}
+  .nav button:disabled{opacity:.35;}
+  .nav button:active:not(:disabled){background:var(--accent);}
+  .stamp{flex:1 1 auto;text-align:center;font-size:14px;color:var(--muted-foreground);line-height:1.35;}
+  .stamp b{display:block;font-size:19px;font-weight:700;color:var(--foreground);}
+  .block{padding:var(--size-3) var(--size-4);border-bottom:1.5px solid var(--border);}
+  .block:last-child{border-bottom:0;}
+  .stop{margin:var(--size-3);border-radius:var(--radius-md);border:1.5px solid var(--border);
+    padding:var(--size-3);}
+  .stop.pick{background:var(--pick);border-color:var(--pick-line);}
+  .stop.drop{background:var(--drop);border-color:var(--drop-line);}
+  .stop .label{display:flex;align-items:center;gap:var(--size-2);margin-bottom:0;min-height:48px;}
+  .stop .label .pdist{margin-left:auto;font-size:19px;font-weight:700;color:var(--pick-foreground);
+    text-align:right;}
+  .stop.drop .label .pdist{color:var(--drop-foreground);}
+  .stop .label .pdist.unknown{font-size:14px;font-weight:400;color:var(--muted-foreground);}
+  .stop .label .geobtn{margin-left:auto;min-height:48px;padding:8px 14px;font-size:15px;}
+  .stop .dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;}
+  .stop.pick .dot{background:var(--pick-foreground);}
+  .stop.drop .dot{background:var(--drop-foreground);}
+  .stop-text{display:flex;align-items:flex-start;gap:var(--size-2);margin:4px 0 var(--size-2);}
+  .stop-text p{margin:0;flex:1 1 auto;line-height:1.4;}
+  .stop.pick .stop-text p{font-size:22px;font-weight:700;}
+  .stop.drop .stop-text p{font-size:20px;font-weight:600;}
+  .copy{flex:0 0 auto;width:48px;height:48px;border-radius:var(--radius-md);
+    border:1.5px solid var(--border);background:var(--card);color:var(--muted-foreground);
+    font-size:18px;line-height:1;}
+  .copy:active{background:var(--muted);}
+  .copy.copied{color:var(--primary);border-color:var(--primary);background:var(--accent);}
+  .label{font-size:14px;font-weight:600;color:var(--muted-foreground);margin-bottom:6px;}
+  .row{display:flex;gap:var(--size-2);flex-wrap:wrap;align-items:center;}
+  /* ボタン: variant × size（屋外寸法 48/56/64） */
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;
+    padding:10px 16px;font-size:16px;font-weight:700;color:var(--primary);
+    background:var(--card);border:1.5px solid var(--primary);border-radius:var(--radius-md);
+    text-decoration:none;font-family:inherit;line-height:1.3;}
+  .btn:active{background:var(--accent);}
+  .btn:disabled{opacity:.5;}
+  .btn.plain{color:var(--muted-foreground);background:transparent;border-color:transparent;
+    min-height:48px;padding:8px 10px;}
+  .btn.plain:active{background:var(--muted);}
+  .btn.danger{color:var(--destructive);}
+  .btn.go{color:var(--primary-foreground);background:var(--primary);border-color:var(--primary);}
+  .btn.go:active{background:var(--primary);}
+  .memo,.info-text{border-left:6px solid var(--memo-line);border-radius:0 var(--radius-md) var(--radius-md) 0;
+    padding:var(--size-3) var(--size-4);font-size:17px;line-height:1.55;
+    white-space:pre-wrap;word-break:break-word;}
+  .memo{background:var(--memo);}
+  .info-text{background:var(--info);border-left-color:var(--info-line);}
+  .memo-empty{font-size:15px;color:var(--muted-foreground);}
+  .memo-time{margin-top:6px;font-size:13px;color:var(--muted-foreground);}
+  textarea,.field{width:100%;min-height:56px;padding:12px 14px;font-family:inherit;font-size:16px;
+    line-height:1.5;color:var(--foreground);background:var(--memo);
+    border:1.5px solid var(--memo-line);border-radius:var(--radius-md);}
+  textarea{min-height:88px;resize:vertical;}
+  .field{background:var(--card);border-color:var(--input);}
+  .field::placeholder{color:var(--faint);}
+  .memo-foot{margin-top:var(--size-2);display:flex;gap:var(--size-2);align-items:center;flex-wrap:wrap;}
+  .note{font-size:14px;color:var(--muted-foreground);line-height:1.5;}
+  .stats{display:flex;align-items:stretch;border-left:6px solid var(--border);padding-left:var(--size-3);}
+  .stats.good{border-left-color:var(--primary);}
+  .stats.warn{border-left-color:var(--destructive);}
+  .stat{flex:1 1 0;min-width:0;}
+  .stat + .stat{padding-left:var(--size-2);}
+  .stat .k{font-size:13px;font-weight:600;color:var(--muted-foreground);}
+  .stat .v{font-size:22px;font-weight:800;letter-spacing:-.03em;line-height:1.2;white-space:nowrap;}
+  .stats.good .rate .v{color:var(--primary);}
+  .stats.warn .rate .v{color:var(--destructive);}
+  .sub{margin-top:6px;font-size:16px;color:var(--muted-foreground);}
+  .tags{margin-top:var(--size-2);display:flex;gap:var(--size-2);flex-wrap:wrap;}
+  .tag{font-size:14px;font-weight:700;padding:6px 12px;border-radius:var(--radius-full);
+    background:var(--muted);border:1.5px solid var(--border);}
+  .done{padding:var(--size-3);border-bottom:1.5px solid var(--border);}
+  .btn.finish{display:flex;width:100%;min-height:64px;padding:14px 16px;font-size:19px;font-weight:800;
+    color:var(--primary-foreground);background:var(--primary);border-color:var(--primary);
+    border-radius:var(--radius-md);}
+  .btn.finish:disabled{opacity:.5;}
+  .done-ok{display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap;font-size:16px;}
+  .done-ok b{color:var(--primary);font-size:17px;}
+  .done .note{margin-top:6px;}
+  .dock{margin-top:var(--size-3);}
+  .dock .block{padding:var(--size-3) var(--size-4);}
+  .dock-pick{display:flex;align-items:center;gap:var(--size-2);padding:var(--size-3) var(--size-4);
+    border-bottom:1.5px solid var(--border);}
+  .dock-pick .tagpick{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--pick-foreground);
+    background:var(--pick);border:1.5px solid var(--pick-line);border-radius:var(--radius-sm);
+    padding:4px 8px;}
+  .dock-pick .dist{flex:0 0 auto;font-size:14px;color:var(--muted-foreground);}
+  .dock-pick .name{flex:1 1 auto;min-width:0;font-size:19px;font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dock .nav{border-bottom:0;border-top:1.5px solid var(--border);}
+  .kind{display:flex;align-items:center;gap:var(--size-3);font-size:16px;min-height:56px;padding:4px 0;}
+  .kind input{width:28px;height:28px;margin:0;accent-color:var(--primary);}
+  .act-row{display:flex;align-items:center;gap:var(--size-2);flex-wrap:wrap;}
+  .act-row input{width:80px;height:56px;padding:10px;font-size:18px;color:var(--foreground);
+    background:var(--card);border:1.5px solid var(--input);border-radius:var(--radius-md);}
+  .act-row .unit{color:var(--muted-foreground);font-size:15px;}
+  .empty{padding:40px 20px;text-align:center;color:var(--muted-foreground);font-size:16px;line-height:1.65;}
+  .verbar{margin-top:var(--size-2);text-align:center;font-size:12px;color:var(--faint);}
+  .finder .row{margin-top:var(--size-2);}
+  .finder .field{flex:1 1 auto;min-width:0;width:auto;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="card"><div class="empty">読み込んでいます</div></div>
+
+  <div class="card finder">
+    <div class="block">
+      <div class="label">住所検索</div>
+      <form id="finderForm">
+        <div class="row">
+          <input class="field" id="finderInput" type="text" inputmode="search"
+                 placeholder="住所や施設名を入力" autocomplete="off">
+          <button class="btn go" type="submit">自転車ルート</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card dock" id="dock" hidden>
+    <div class="dock-pick" id="dPick"></div>
+    <div class="done" id="doneBlock"></div>
+    <div class="block">
+      <div id="kindBlock"></div>
+      <div id="actualBlock" style="margin-top:8px"></div>
+    </div>
+    <div class="nav">
+      <button id="dPrev" aria-label="1件前">&#8592;</button>
+      <div class="stamp" id="dStamp"></div>
+      <button id="dNext" aria-label="1件後">&#8594;</button>
+    </div>
+  </div>
+
+  <div class="verbar" id="verbar">ui v<span id="uiVer"></span></div>
+</div>
+
+<script>
+/* GASのデプロイURL（Shortcutsのpostと同じもの） */
+var API_URL = 'https://script.google.com/macros/s/AKfycbxcQPRdgT4niOmlhP5c6mfKZr5aeDhKqgwYBlxpUqtCT2h05zYcI6P_VD8SFWub87-gAw/exec';
+var UI_VERSION = '2026-11-26-01';
+
+var HISTORY = [];
+var MEMOS = {};
+var INFOS = {};
+
+var RATE_GOOD = 1500;
+var RATE_WARN = 1250;
+
+var idx = 0;
+var editing = false;
+var card = document.getElementById('card');
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function yen(n) {
+  return n == null ? '—' : '¥' + Number(n).toLocaleString('ja-JP');
+}
+
+function mapsUrl(q) {
+  return 'https://www.google.com/maps/dir/?api=1&destination='
+    + encodeURIComponent(q) + '&travelmode=bicycling';
+}
+
+function searchUrl(q) {
+  return 'https://www.google.com/search?q=' + encodeURIComponent(q);
+}
+
+/* ショートカット「ナビタイムコピー」（要事前作成: 入力を受け取り→クリップボードにコピー→
+   配達ナビタイムを開く、の3ステップ）にテキストを渡して実行する */
+function navitimeUrl(text) {
+  return 'shortcuts://run-shortcut?name=' + encodeURIComponent('ナビタイムコピー')
+    + '&input=text&text=' + encodeURIComponent(text);
+}
+
+function shortTs(ts) {
+  var m = String(ts || '').match(/^\d{4}-(\d{2})-(\d{2}) (\d{2}:\d{2})$/);
+  return m ? (m[1] + '/' + m[2] + ' ' + m[3]) : (ts || '');
+}
+
+function rateClass(rate) {
+  if (rate == null) return '';
+  if (rate >= RATE_GOOD) return 'good';
+  if (rate < RATE_WARN) return 'warn';
+  return '';
+}
+
+function callApi(action, args) {
+  return fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: action, args: args })
+  }).then(function (r) { return r.json(); });
+}
+
+/* data-copy属性に入れた文字列をコピーする。属性経由にするのはエスケープを一箇所に集約するため */
+function copyText(btn, text) {
+  var reset = function () {
+    btn.classList.remove('copied');
+    btn.textContent = '⧉';
+  };
+
+  var done = function (ok) {
+    btn.classList.toggle('copied', ok);
+    btn.textContent = ok ? '✓' : '✕';
+    setTimeout(reset, 1200);
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    return;
+  }
+
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    done(document.execCommand('copy'));
+  } catch (err) {
+    done(false);
+  }
+  document.body.removeChild(ta);
+}
+
+function stopBlock(kind, label, text, extraHtml, labelExtra) {
+  var dotLabel = kind === 'pick' ? 'ピック' : 'ドロップ';
+  return '<div class="stop ' + kind + '">'
+    +   '<div class="label"><span class="dot"></span>' + dotLabel + (labelExtra || '') + '</div>'
+    +   '<div class="stop-text">'
+    +     '<p>' + esc(text) + '</p>'
+    +     '<button class="copy" type="button" data-copy="' + esc(text) + '" aria-label="' + dotLabel + 'をコピー">⧉</button>'
+    +   '</div>'
+    +   (extraHtml || '')
+    + '</div>';
+}
+
+/* 店名のローマ字部分（かな・漢字を含まない単語）を表示から取り除く。
+   検索・ルート用のURLは元の店名（ローマ字込み）のまま使うので、精度には影響しない。 */
+function displayStoreName(store) {
+  var parts = String(store || '').split(' ').filter(function (w) {
+    return /[ぁ-んァ-ヶ一-龠]/.test(w);
+  });
+  return parts.length ? parts.join(' ') : store;
+}
+
+function render() {
+  if (!HISTORY.length) {
+    card.innerHTML = '<div class="empty">まだ履歴がありません。<br>配達リクエストをキャプチャすると、ここに残ります。</div>';
+    var dk = document.getElementById('dock');
+    if (dk) dk.hidden = true;
+    return;
+  }
+
+  var d = HISTORY[idx];
+  var perKm = (d.price != null && d.km) ? Math.round(d.price / d.km) : null;
+  var perMin = (d.price != null && d.minutes) ? Math.round(d.price / d.minutes) : null;
+  var cls = rateClass(d.hourlyRate);
+
+  var tags = [];
+  if (d.multiplier > 1) tags.push('×' + d.multiplier + ' 同時配達');
+  if (d.additional) tags.push('追加配達');
+
+  var html = '';
+
+  html += '<div class="nav">'
+        +   '<button id="prev" aria-label="1件前">&#8592;</button>'
+        +   '<div class="stamp"><b>' + esc(shortTs(d.ts)) + '</b>'
+        +     (idx + 1) + ' / ' + HISTORY.length + '</div>'
+        +   '<button id="next" aria-label="1件後">&#8594;</button>'
+        + '</div>';
+
+  var pickExtra = '<div class="row">'
+    +   '<a class="btn" target="_blank" rel="noopener" href="'
+    +     esc(mapsUrl(d.store + ' ' + (d.address || ''))) + '">自転車ルート</a>'
+    +   '<a class="btn" target="_blank" rel="noopener" href="'
+    +     esc(searchUrl(d.store)) + '">Googleで検索</a>'
+    +   '<a class="btn" href="'
+    +     esc(navitimeUrl(displayStoreName(d.store))) + '">ナビタイムで開く</a>'
+    + '</div>';
+  // 受信時の位置から店までの直線距離。計算済みなら表示、位置はあるが未計算ならボタンを出す
+  var pickDist = '';
+  if (d.pickupKm != null) {
+    pickDist = '<span class="pdist">店まで直線 ' + esc(String(d.pickupKm)) + 'km</span>';
+  } else if (d.geoFail) {
+    pickDist = '<span class="pdist unknown">店の場所が不明</span>';
+  } else if (d.lat != null && d.lng != null) {
+    pickDist = d._geoBusy
+      ? '<span class="pdist unknown">距離を計算しています…</span>'
+      : '<button class="btn geobtn" id="geoBtn" type="button">直線距離を出す</button>';
+  }
+  html += stopBlock('pick', 'ピック', displayStoreName(d.store), pickExtra, pickDist);
+
+  html += '<div class="block" id="infoBlock"></div>';
+  html += '<div class="block" id="memoBlock"></div>';
+
+  var dropExtra = '<div class="row">'
+    +   '<a class="btn" target="_blank" rel="noopener" href="'
+    +     esc(mapsUrl(d.address)) + '">自転車ルート</a>'
+    +   '<a class="btn" href="'
+    +     esc(navitimeUrl(d.address)) + '">ナビタイムで開く</a>'
+    + '</div>';
+  html += stopBlock('drop', 'ドロップ', d.address, dropExtra, dropBadge(d));
+
+  html += '<div class="block">'
+        +   '<div class="stats ' + cls + '">'
+        +     '<div class="stat"><div class="k">報酬</div><div class="v">' + yen(d.price) + '</div></div>'
+        +     '<div class="stat rate"><div class="k">時給換算</div><div class="v">' + yen(d.hourlyRate) + '</div></div>'
+        +     '<div class="stat"><div class="k">1kmあたり</div><div class="v">' + yen(perKm) + '</div></div>'
+        +     '<div class="stat"><div class="k">1分あたり</div><div class="v">' + yen(perMin) + '</div></div>'
+        +   '</div>'
+        +   '<div class="sub">'
+        +     (d.minutes != null ? d.minutes + '分' : '—')
+        +     ' ・ ' + (d.km != null ? d.km + 'km' : '—')
+        +   '</div>';
+
+  if (tags.length) {
+    html += '<div class="tags">';
+    tags.forEach(function (t) { html += '<span class="tag">' + esc(t) + '</span>'; });
+    html += '</div>';
+  }
+
+  html += '<div id="elevRow" style="margin-top:8px"></div>';
+
+  if (d.imageId || d.id) {
+    html += '<div class="row" style="margin-top:8px;justify-content:space-between">'
+          + (d.imageId
+              ? '<a class="btn plain" target="_blank" rel="noopener" href="'
+                + 'https://drive.google.com/file/d/' + esc(d.imageId) + '/view">キャプチャを開く</a>'
+              : '<span></span>')
+          + '<button class="btn plain danger" id="delBtn" type="button">この記録を削除</button>'
+          + '</div>';
+  }
+
+  html += '</div>';
+
+  card.className = 'card swap';
+  card.innerHTML = html;
+
+  var prev = document.getElementById('prev');
+  var next = document.getElementById('next');
+  prev.disabled = (idx >= HISTORY.length - 1);
+  next.disabled = (idx <= 0);
+  prev.onclick = function () { go(1, 'top'); };
+  next.onclick = function () { go(-1, 'top'); };
+
+  renderDock();
+
+  card.querySelectorAll('.copy').forEach(function (btn) {
+    btn.onclick = function () { copyText(btn, btn.getAttribute('data-copy')); };
+  });
+
+  renderDone();
+  renderKind();
+  renderActual();
+  renderInfo();
+  renderElev();
+  renderMemo();
+
+  var delBtn = document.getElementById('delBtn');
+  if (delBtn) delBtn.onclick = function () { deleteEntry(d); };
+
+  var geoBtn = document.getElementById('geoBtn');
+  if (geoBtn) geoBtn.onclick = function () { geoNow(d, geoBtn); };
+
+  autoGeo(d);
+  autoDrop(d);
+}
+
+/* ---- ドロップが中央線の帯（南北1km）の中か外か。外なら赤で知らせる ---- */
+
+function dropBadge(d) {
+  var r = d.dropChk;
+  if (r) {
+    return r.inside
+      ? '<span class="pdist" id="dropChk" style="font-size:13px;color:var(--good)">中央線圏内（線から' + esc(String(r.km)) + 'km）</span>'
+      : '<span class="pdist" id="dropChk" style="color:var(--warn)">⚠ 中央線の圏外（線から' + esc(String(r.km)) + 'km）</span>';
+  }
+  return '<span class="pdist unknown" id="dropChk">' + (d.dropFail ? '配達先の場所が不明' : '中央線圏を確認中…') + '</span>';
+}
+
+function autoDrop(d) {
+  if (!d.address || d.dropChk || d.dropFail || d._dropBusy) return;
+  d._dropBusy = true;
+  var done = function () {
+    d._dropBusy = false;
+    var el = document.getElementById('dropChk');
+    if (HISTORY[idx] === d && el) el.outerHTML = dropBadge(d);
+  };
+  callApi('dropCheck', [d.address])
+    .then(function (r) {
+      if (r && r.status === 'ok') d.dropChk = r; else d.dropFail = true;
+      done();
+    })
+    .catch(function () { d.dropFail = true; done(); });
+}
+
+/* ---- 位置はあるのに距離が無い記録は、開いたときに自動で計算する（キャプチャ自体は遅くしない） ---- */
+
+function autoGeo(d) {
+  if (d.pickupKm != null || d.geoFail || d._geoBusy || d._geoManual) return;
+  if (d.lat == null || d.lng == null) return;
+
+  d._geoBusy = true;
+  render(); // 「距離を計算しています…」を出す
+
+  callApi('geoNow', [d.id || d.imageId])
+    .then(function (r) {
+      d._geoBusy = false;
+      if (r && r.status === 'ok') d.pickupKm = r.pickupKm;
+      else if (r && r.unresolved) d.geoFail = true;
+      if (HISTORY[idx] === d) render();
+    })
+    .catch(function () {
+      // 通信エラーのときは、ボタンを出して手で押せるようにする（自動ではこれ以上やり直さない）
+      d._geoBusy = false;
+      d.geoFail = false;
+      d._geoManual = true;
+      if (HISTORY[idx] === d) render();
+    });
+}
+
+/* ---- 店までの直線距離を、その場で計算する（初めての店は数秒かかる） ---- */
+
+function geoNow(d, btn) {
+  btn.disabled = true;
+  btn.textContent = '計算しています';
+  callApi('geoNow', [d.id || d.imageId])
+    .then(function (r) {
+      if (r && r.status === 'ok') {
+        d.pickupKm = r.pickupKm;
+        if (HISTORY[idx] === d) { render(); }
+      } else {
+        btn.disabled = false;
+        btn.textContent = '直線距離を出す';
+        alert('計算できませんでした: ' + ((r && (r.message || r.status)) || '不明なエラー'));
+      }
+    })
+    .catch(function () {
+      btn.disabled = false;
+      btn.textContent = '直線距離を出す';
+      alert('計算できませんでした（通信エラー）');
+    });
+}
+
+/* ---- 実績の入力（Uberの売り上げ状況に出る所要時間・距離を、見ながら手で入れる） ---- */
+
+/* ---- 案件の種別（買い物代行は、時間のかかり方が違うので分けて記録する） ---- */
+
+function renderKind() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('kindBlock');
+  if (!el) return;
+
+  var key = d.id || d.imageId;
+  if (!key) { el.style.display = 'none'; return; }
+  el.style.display = '';
+
+  el.innerHTML = '<label class="kind"><input type="checkbox" id="kindShop"' + (d.kind === '買い物代行' ? ' checked' : '') + '>'
+    + '<span>買い物代行（店内で品物を選んで購入）</span></label>'
+    + '<div class="note" id="kindNote">' + (d.itemTypes ? esc('品物 ' + d.itemTypes + '種・' + d.itemCount + '点') : '') + '</div>';
+
+  document.getElementById('kindShop').onchange = function () {
+    var box = this;
+    var want = box.checked ? '買い物代行' : '';
+    var note = document.getElementById('kindNote');
+    box.disabled = true;
+    callApi('setKind', [key, want])
+      .then(function (r) {
+        box.disabled = false;
+        if (r && r.status === 'ok') {
+          d.kind = r.kind;
+          if (note) note.textContent = (r.sheet === 'ok' || r.sheet === 'notfound')
+            ? (d.itemTypes ? '品物 ' + d.itemTypes + '種・' + d.itemCount + '点' : '')
+            : '（シートには未反映）';
+        } else {
+          box.checked = !box.checked;
+          if (note) note.textContent = '保存できませんでした: ' + ((r && (r.message || r.status)) || '不明なエラー');
+        }
+      })
+      .catch(function () {
+        box.disabled = false;
+        box.checked = !box.checked;
+        if (note) note.textContent = '保存できませんでした（通信エラー）';
+      });
+  };
+}
+
+/* 追加配達は、Uberの数字が「足された先の記録」と合算で出る。実績は、足された先の記録に入れる */
+
+function entryTime(e) {
+  return parseSec(e.reqAt || (e.ts + ':00'));
+}
+
+/** 追加配達 i が足された先（直前の「追加ではない」記録、90分以内）の番号。無ければ -1 */
+function headIndexOf(i) {
+  var e = HISTORY[i];
+  if (!e || !e.additional) return -1;
+  var t = entryTime(e);
+  for (var j = i + 1; j < HISTORY.length; j++) {
+    if (HISTORY[j].additional) continue;
+    var tj = entryTime(HISTORY[j]);
+    return (t && tj && t >= tj && (t - tj) <= 90 * 60000) ? j : -1;
+  }
+  return -1;
+}
+
+/** 記録 i に足された追加配達の番号（新しい順）。無ければ空 */
+function followerIndexesOf(i) {
+  var out = [];
+  for (var j = 0; j < i; j++) {
+    if (headIndexOf(j) === i) out.push(j);
+  }
+  return out;
+}
+
+function yen(n) {
+  return Math.round(n).toLocaleString('ja-JP') + '円';
+}
+
+function renderActual() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('actualBlock');
+  if (!el) return;
+
+  var key = d.id || d.imageId;
+  if (!key) { el.style.display = 'none'; return; }
+  el.style.display = '';
+
+  // ---- 追加配達：実績は、足された先の記録に入れる ----
+  if (d.additional) {
+    var h = headIndexOf(idx);
+    if (h >= 0) {
+      var head = HISTORY[h];
+      var done = (head.actualMin != null && head.actualMin !== '')
+        ? '合算の実績：' + (Math.round(head.actualMin * 10) / 10) + '分' + (head.actualKm != null && head.actualKm !== '' ? '・' + head.actualKm + 'km' : '') + '（入力済み）'
+        : 'まだ入力されていません';
+      el.innerHTML = '<div class="label">実績</div>'
+        + '<div class="note">追加配達です。Uberの所要時間・距離・報酬は、足された先の記録（'
+        + esc(shortTs(head.ts) + ' ' + displayStoreName(head.store)) + '）と合算で出ます。実績は、そちらの記録に入れてください。</div>'
+        + '<div class="note" style="margin-top:4px">' + esc(done) + '</div>'
+        + '<div class="row" style="margin-top:6px"><button class="btn" id="goHead" type="button">足された先の記録を開く</button></div>';
+      document.getElementById('goHead').onclick = function () {
+        idx = h;
+        editing = false;
+        render();
+        alignScroll('bottom');
+      };
+      return;
+    }
+  }
+
+  // ---- ふつうの記録（追加配達が足されていれば、合算で比べる） ----
+  var fol = followerIndexesOf(idx);
+  var qPrice = d.price || 0;
+  var qMin = d.minutes || 0;
+  var qKm = d.km || 0;
+  var folLines = [];
+  fol.forEach(function (j) {
+    var f = HISTORY[j];
+    qPrice += f.price || 0;
+    qMin += f.minutes || 0;
+    qKm += f.km || 0;
+    folLines.push('+' + yen(f.price || 0) + '（' + shortTs(f.ts) + ' ' + displayStoreName(f.store) + '）');
+  });
+
+  var has = d.actualMin != null && d.actualMin !== '';
+  var mm = '', ss = '';
+  if (has) {
+    var total = Math.round(d.actualMin * 60);
+    mm = Math.floor(total / 60);
+    ss = total % 60;
+  }
+  var km = (d.actualKm != null && d.actualKm !== '') ? d.actualKm : '';
+
+  var info = '';
+  if (fol.length) {
+    info = '<div class="note" style="margin-bottom:6px">追加配達あり ' + esc(folLines.join(' ')) + '。Uberの数字は合算です（報酬 '
+      + esc(yen(qPrice)) + '）。</div>';
+  }
+
+  var diff = '';
+  if (has) {
+    var dm = Math.round((d.actualMin - qMin) * 10) / 10;
+    diff = (fol.length ? '合算で ' : '') + '提示' + (qMin ? Math.round(qMin) + '分' : '—') + ' → 実績'
+         + (Math.round(d.actualMin * 10) / 10) + '分（' + (dm >= 0 ? '+' : '') + dm + '分）';
+    if (d.actualKm != null && d.actualKm !== '' && qKm) {
+      var dk = Math.round((d.actualKm - qKm) * 100) / 100;
+      diff += '、' + d.actualKm + 'km（' + (dk >= 0 ? '+' : '') + dk + 'km）';
+    }
+  }
+
+  el.innerHTML = '<div class="label">実績（Uberの売り上げ状況を見て入力）</div>'
+    + info
+    + '<div class="act-row">'
+    +   '<input id="actMin" type="number" inputmode="numeric" min="0" placeholder="分" value="' + esc(String(mm)) + '">'
+    +   '<span class="unit">分</span>'
+    +   '<input id="actSec" type="number" inputmode="numeric" min="0" max="59" placeholder="秒" value="' + esc(String(ss)) + '">'
+    +   '<span class="unit">秒</span>'
+    +   '<input id="actKm" type="number" inputmode="decimal" step="0.01" min="0" placeholder="km" value="' + esc(String(km)) + '">'
+    +   '<span class="unit">km</span>'
+    +   '<button class="btn" id="actSave" type="button">' + (has ? '更新' : '保存') + '</button>'
+    + '</div>'
+    + '<div class="note" id="actNote">' + esc(diff) + '</div>';
+
+  document.getElementById('actSave').onclick = function () { saveActual(d); };
+}
+
+function saveActual(d) {
+  var min = document.getElementById('actMin').value;
+  var sec = document.getElementById('actSec').value;
+  var km = document.getElementById('actKm').value;
+  var note = document.getElementById('actNote');
+  var btn = document.getElementById('actSave');
+
+  if (min === '') {
+    if (note) note.textContent = '分を入れてください';
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (note) note.textContent = '保存しています';
+
+  callApi('saveActual', [d.id || d.imageId, min, sec, km])
+    .then(function (r) {
+      if (r && r.status === 'ok') {
+        d.actualMin = r.actualMin;
+        d.actualKm = r.actualKm;
+        if (HISTORY[idx] === d) {
+          renderActual();
+          if (r.sheet !== 'ok') {
+            var n = document.getElementById('actNote');
+            if (n) n.textContent += '（シートには未反映）';
+          }
+        }
+      } else {
+        if (btn) btn.disabled = false;
+        if (note) note.textContent = '保存できませんでした: ' + ((r && (r.message || r.status)) || '不明なエラー');
+      }
+    })
+    .catch(function () {
+      if (btn) btn.disabled = false;
+      if (note) note.textContent = '保存できませんでした（通信エラー）';
+    });
+}
+
+/* ---- 無効な記録の削除（履歴とシートの両方から消える。元に戻せない） ---- */
+
+function deleteEntry(d) {
+  var label = shortTs(d.ts) + ' ' + displayStoreName(d.store);
+  if (!confirm('この記録を削除しますか？\n' + label + '\n\n履歴とシートから消えます。元には戻せません。')) return;
+
+  var btn = document.getElementById('delBtn');
+  if (btn) btn.disabled = true;
+
+  callApi('deleteEntry', [d.id || d.imageId])
+    .then(function (r) {
+      if (r && r.status === 'ok') {
+        var i = HISTORY.indexOf(d);
+        if (i >= 0) HISTORY.splice(i, 1);
+        if (idx >= HISTORY.length) idx = Math.max(HISTORY.length - 1, 0);
+        editing = false;
+        render();
+        if (r.sheet === 'none' || r.sheet === 'error') {
+          alert('履歴から削除しました。シートには反映できていません（シートの行は手で消してください）。');
+        }
+      } else {
+        if (btn) btn.disabled = false;
+        alert('削除できませんでした: ' + ((r && (r.message || r.status)) || '不明なエラー'));
+      }
+    })
+    .catch(function () {
+      if (btn) btn.disabled = false;
+      alert('削除できませんでした（通信エラー）');
+    });
+}
+
+function go(step, align) {
+  if (editing && !confirm('編集中のメモを破棄して移動しますか？')) return;
+  var n = idx + step;
+  if (n < 0 || n >= HISTORY.length) return;
+  editing = false;
+  idx = n;
+  render();
+  alignScroll(align);
+}
+
+/* ---- 下のパネル：移動したあとも、パネルが同じ高さに来るようにスクロールを揃える ---- */
+
+var stickBottomUntil = 0;
+
+function alignScroll(align) {
+  if (align === 'bottom') {
+    stickBottomUntil = Date.now() + 1500; // 店情報などが後から読み込まれて高さが変わっても、下に揃え直す
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  } else if (align === 'top') {
+    stickBottomUntil = 0;
+    window.scrollTo(0, 0);
+  }
+}
+
+if (window.ResizeObserver) {
+  new ResizeObserver(function () {
+    if (Date.now() < stickBottomUntil) window.scrollTo(0, document.documentElement.scrollHeight);
+  }).observe(document.querySelector('.wrap'));
+}
+
+function renderDock() {
+  var dock = document.getElementById('dock');
+  if (!dock) return;
+  if (!HISTORY.length) { dock.hidden = true; return; }
+  dock.hidden = false;
+
+  var d = HISTORY[idx];
+  document.getElementById('dPick').innerHTML =
+    '<span class="tagpick">ピック</span><span class="name">' + esc(displayStoreName(d.store)) + '</span>'
+    + (d.pickupKm != null ? '<span class="dist">直線' + esc(String(d.pickupKm)) + 'km</span>' : '');
+  document.getElementById('dStamp').innerHTML =
+    '<b>' + esc(shortTs(d.ts)) + '</b>' + (idx + 1) + ' / ' + HISTORY.length;
+
+  var p = document.getElementById('dPrev');
+  var n = document.getElementById('dNext');
+  p.disabled = (idx >= HISTORY.length - 1);
+  n.disabled = (idx <= 0);
+  p.onclick = function () { go(1, 'bottom'); };
+  n.onclick = function () { go(-1, 'bottom'); };
+}
+
+/* ---- 配達完了の記録（時刻を残し、受信からの所要時間を出す） ---- */
+
+function parseSec(s) {
+  var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return null;
+  var t = new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+09:00');
+  return isNaN(t.getTime()) ? null : t;
+}
+
+function hmOf(s) {
+  var m = String(s || '').match(/(\d{2}:\d{2})(?::\d{2})?$/);
+  return m ? m[1] : '';
+}
+
+function renderDone() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('doneBlock');
+  if (!el) return;
+
+  if (!(d.id || d.imageId)) {
+    el.style.display = 'none';
+    return;
+  }
+  el.style.display = '';
+
+  if (d.doneAt) {
+    var a = parseSec(d.reqAt || (d.ts + ':00'));
+    var b = parseSec(d.doneAt);
+    var mins = (a && b) ? Math.round((b - a) / 6000) / 10 : null;
+
+    el.innerHTML = '<div class="done-ok"><b>完了 ' + esc(hmOf(d.doneAt)) + '</b>'
+      + (mins != null ? '<span>（受信から' + mins + '分）</span>' : '')
+      + '<button class="btn plain" id="doneUndo" type="button">取り消し</button></div>'
+      + '<div class="note" id="doneNote"></div>';
+    document.getElementById('doneUndo').onclick = function () { sendDone(d, 'undoDone'); };
+    return;
+  }
+
+  el.innerHTML = '<button class="btn finish" id="doneBtn" type="button">配達完了を記録</button>'
+    + '<div class="note" id="doneNote"></div>';
+  document.getElementById('doneBtn').onclick = function () { sendDone(d, 'markDone'); };
+}
+
+function sendDone(d, action) {
+  var btn = document.getElementById('doneBtn') || document.getElementById('doneUndo');
+  var note = document.getElementById('doneNote');
+  if (btn) btn.disabled = true;
+  if (note) note.textContent = '記録しています';
+
+  callApi(action, [d.id || d.imageId])
+    .then(function (r) {
+      if (r && r.status === 'ok') {
+        d.doneAt = r.doneAt || '';
+        if (!d.reqAt && r.reqAt) d.reqAt = r.reqAt;
+        if (HISTORY[idx] === d) {
+          renderDone();
+          if (r.sheet !== 'ok') {
+            var n = document.getElementById('doneNote');
+            if (n) n.textContent = 'シートには未記録（履歴には記録済み）';
+          }
+        }
+      } else {
+        if (btn) btn.disabled = false;
+        if (note) note.textContent = '記録できませんでした: ' + ((r && (r.message || r.status)) || '不明なエラー');
+      }
+    })
+    .catch(function () {
+      if (btn) btn.disabled = false;
+      if (note) note.textContent = '記録できませんでした（通信エラー）';
+    });
+}
+
+/* ---- 高低差（ピック→ドロップ、配達ごとにキャッシュ） ---- */
+
+function elevText(diff) {
+  return (diff > 0 ? '+' : '') + diff + 'm';
+}
+
+function renderElev() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('elevRow');
+  if (!el) return;
+
+  if (d.elevResult) {
+    showElev(el, d, d.elevResult);
+    return;
+  }
+
+  el.innerHTML = '<button class="btn plain" id="elevFetch">高低差を調べる</button>';
+  document.getElementById('elevFetch').onclick = function () { fetchElev(d, false); };
+}
+
+function showElev(el, d, r) {
+  var html = '<span class="note">高低差 ' + esc(elevText(r.diff)) + '</span> '
+    + '<button class="btn plain" id="elevRedo">調べ直す</button>';
+
+  if (r.placeName || r.placeAddress) {
+    html += '<div class="note" style="margin-top:4px">確認: ' + esc(r.placeName || '')
+      + (r.placeAddress ? '（' + esc(r.placeAddress) + '）' : '') + '</div>';
+  }
+
+  if (r.suspicious) {
+    html += '<div class="note" style="color:var(--warn);margin-top:4px">'
+      + '⚠ 店の特定がズレている可能性があります'
+      + (r.straightKm != null ? '（直線約' + esc(r.straightKm) + 'km、配達距離約' + esc(d.km) + 'km）' : '')
+      + '</div>';
+  }
+
+  el.innerHTML = html;
+  document.getElementById('elevRedo').onclick = function () { fetchElev(d, true); };
+}
+
+function fetchElev(d, refresh) {
+  var el = document.getElementById('elevRow');
+  el.innerHTML = '<span class="note">調べています…</span>';
+
+  callApi(refresh ? 'refreshElevation' : 'elevation', [d.store, d.address, d.km])
+    .then(function (r) {
+      if (r && r.status === 'found') {
+        d.elevResult = r;
+        if (HISTORY[idx] === d) showElev(el, d, r);
+      } else if (r && r.status === 'nokey') {
+        el.innerHTML = '<span class="note">地図APIキーが未設定です</span>';
+      } else if (r && r.status === 'geofail') {
+        el.innerHTML = '<span class="note">' + esc(r.message || '場所を特定できませんでした') + '</span>';
+      } else {
+        el.innerHTML = '<span class="note">取得できませんでした: '
+          + esc((r && r.message) || (r && r.status) || '不明なエラー') + '</span>';
+      }
+    })
+    .catch(function () {
+      el.innerHTML = '<span class="note">取得できませんでした（通信エラー）</span>';
+    });
+}
+
+/* ---- 店情報（Gemini・Web検索つき、店ごとにキャッシュ） ---- */
+
+function renderInfo() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('infoBlock');
+  if (!el) return;
+
+  var entry = INFOS[d.store];
+
+  if (entry && entry.text) {
+    el.innerHTML = '<div class="label">この店の情報</div>'
+      + '<div class="info-text">' + esc(entry.text) + '</div>'
+      + (entry.updatedAt ? '<div class="memo-time">' + esc(entry.updatedAt) + ' 取得</div>' : '')
+      + '<div class="row" style="margin-top:6px">'
+      +   '<button class="btn plain" id="infoRefresh">調べ直す</button>'
+      + '</div>';
+
+    document.getElementById('infoRefresh').onclick = function () {
+      fetchInfo(d, true);
+    };
+    return;
+  }
+
+  el.innerHTML = '<div class="label">この店の情報</div>'
+    + '<div class="row">'
+    +   '<button class="btn" id="infoFetch">何階か調べる</button>'
+    + '</div>';
+
+  document.getElementById('infoFetch').onclick = function () {
+    fetchInfo(d, false);
+  };
+}
+
+function fetchInfo(d, refresh) {
+  var el = document.getElementById('infoBlock');
+  el.innerHTML = '<div class="label">この店の情報</div><div class="note">調べています…</div>';
+
+  callApi(refresh ? 'refreshStoreInfo' : 'storeInfo', [d.store])
+    .then(function (r) {
+      if (r && r.status === 'found') {
+        INFOS[d.store] = { text: r.text, updatedAt: r.updatedAt };
+      } else if (r && r.status === 'nokey') {
+        el.innerHTML = '<div class="label">この店の情報</div><div class="note">Gemini APIキーが未設定です</div>';
+        return;
+      } else if (r && r.status === 'notfound') {
+        el.innerHTML = '<div class="label">この店の情報</div><div class="note">情報が見つかりませんでした</div>';
+        return;
+      } else {
+        el.innerHTML = '<div class="label">この店の情報</div><div class="note">取得できませんでした: '
+          + esc((r && r.message) || (r && r.status) || '不明なエラー') + '</div>';
+        return;
+      }
+      if (HISTORY[idx] === d) renderInfo();
+    })
+    .catch(function () {
+      el.innerHTML = '<div class="label">この店の情報</div><div class="note">取得できませんでした（通信エラー）</div>';
+    });
+}
+
+/* ---- 店メモ ---- */
+
+function renderMemo() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('memoBlock');
+  if (!el) return;
+
+  var entry = MEMOS[d.store];
+  var html = '<div class="label">この店のメモ</div>';
+
+  if (entry && entry.memo) {
+    html += '<div class="memo">' + esc(entry.memo) + '</div>';
+    if (entry.updatedAt) {
+      html += '<div class="memo-time">' + esc(entry.updatedAt) + ' 更新</div>';
+    }
+    html += '<div class="row" style="margin-top:6px">'
+          +   '<button class="btn" id="memoEdit">メモを編集</button>'
+          + '</div>';
+  } else {
+    html += '<p class="memo-empty">入口、駐輪場、受け取りの癖など、次に来たとき助かることを残せます。</p>'
+          + '<div class="row" style="margin-top:6px">'
+          +   '<button class="btn" id="memoEdit">メモを書く</button>'
+          + '</div>';
+  }
+
+  el.innerHTML = html;
+
+  var btn = document.getElementById('memoEdit');
+  if (btn) btn.onclick = openEditor;
+}
+
+function openEditor() {
+  var d = HISTORY[idx];
+  var el = document.getElementById('memoBlock');
+  var entry = MEMOS[d.store];
+  var current = (entry && entry.memo) || '';
+
+  editing = true;
+
+  el.innerHTML = '<div class="label">この店のメモ</div>'
+    + '<textarea id="memoText" placeholder="例：イオンモール3F フードコート奥。バイクは北側駐輪場が近い。"></textarea>'
+    + '<div class="memo-foot">'
+    +   '<button class="btn go" id="memoSave">保存</button>'
+    +   '<button class="btn plain" id="memoCancel">キャンセル</button>'
+    +   '<span class="note" id="memoNote"></span>'
+    + '</div>';
+
+  var ta = document.getElementById('memoText');
+  ta.value = current;
+  ta.focus();
+
+  document.getElementById('memoCancel').onclick = function () {
+    editing = false;
+    renderMemo();
+  };
+
+  document.getElementById('memoSave').onclick = function () {
+    var body = ta.value;
+    var note = document.getElementById('memoNote');
+    var save = document.getElementById('memoSave');
+
+    save.disabled = true;
+    note.textContent = '保存しています';
+
+    callApi('saveMemo', [d.store, body])
+      .then(function (r) {
+        if (r && r.status === 'saved') {
+          MEMOS[d.store] = r.entry;
+        } else if (r && r.status === 'deleted') {
+          delete MEMOS[d.store];
+        } else {
+          save.disabled = false;
+          note.textContent = '保存できませんでした';
+          return;
+        }
+        editing = false;
+        renderMemo();
+      })
+      .catch(function () {
+        save.disabled = false;
+        note.textContent = '保存できませんでした（通信エラー）';
+      });
+  };
+}
+
+/* ---- 住所検索（履歴と独立、単体の機能） ---- */
+
+(function () {
+  var form = document.getElementById('finderForm');
+  var input = document.getElementById('finderInput');
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = input.value.trim();
+    if (!q) return;
+    window.open(mapsUrl(q), '_blank', 'noopener');
+  });
+})();
+
+/* 左右スワイプでも移動できるようにする */
+(function () {
+  var x0 = null, y0 = null;
+
+  document.addEventListener('touchstart', function (e) {
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') { x0 = null; return; }
+    x0 = e.touches[0].clientX;
+    y0 = e.touches[0].clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchend', function (e) {
+    if (x0 == null) return;
+    var dx = e.changedTouches[0].clientX - x0;
+    var dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) {
+      go(dx > 0 ? 1 : -1);
+    }
+    x0 = null;
+  }, { passive: true });
+})();
+
+document.getElementById('uiVer').textContent = UI_VERSION;
+
+/* 起動時にGASからデータを取得 */
+fetch(API_URL + '?data=1')
+  .then(function (r) { return r.json(); })
+  .then(function (data) {
+    HISTORY = data.history || [];
+    MEMOS = data.memos || {};
+    INFOS = data.infos || {};
+    var verbar = document.getElementById('verbar');
+    if (verbar) verbar.textContent = 'ui v' + UI_VERSION + ' / app v' + (data.version || '?');
+    render();
+  })
+  .catch(function () {
+    card.innerHTML = '<div class="empty">データを取得できませんでした。<br>電波状況を確認するか、時間をおいて開き直してください。</div>';
+    var verbar = document.getElementById('verbar');
+    if (verbar) verbar.textContent = 'ui v' + UI_VERSION + ' / app 取得失敗';
+  });
+</script>
+
+<style>
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;
+  background:var(--background);border-top:1.5px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom,0px);}
+.tabbar a{flex:1;min-height:56px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:700;color:var(--muted-foreground);text-decoration:none;
+  -webkit-tap-highlight-color:transparent;}
+.tabbar a.active{color:var(--primary);box-shadow:inset 0 3px 0 var(--primary);}
+body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px));}
+</style>
+<nav class="tabbar"><a href="address.html">住所入力</a><a href="ui-v2.html" class="active">配達情報</a><a href="map-v2.html">マップ</a></nav>
+</body>
+</html>

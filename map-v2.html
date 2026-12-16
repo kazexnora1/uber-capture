@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8faf9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0f0d">
+<title>リクエストの分布</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  /* ============================================================
+     方向性 A Minimal運用（試作既定）
+     グレースケール＋緑アクセント1色 / 角丸12px / 影なし・境界線のみ
+     トークンは2層: プリミティブ（番号スケール）→ セマンティック（役割名・面と文字は対）
+     方向性を変えるときは --radius と緑プリミティブ、セマンティック層の割当だけを替える
+     色は oklch。コントラストは生成時に計算検証済み（重要情報7:1以上、補助4.5:1以上）
+     ============================================================ */
+  :where(html){
+    /* --- プリミティブ層（Open Props式・番号スケール。コンポーネントから直接参照しない） --- */
+    --gray-0:oklch(1 0 0);
+    --gray-1:oklch(.982 .003 160);
+    --gray-2:oklch(.945 .005 160);
+    --gray-3:oklch(.90 .006 160);
+    --gray-4:oklch(.82 .008 160);
+    --gray-5:oklch(.78 .010 160);
+    --gray-6:oklch(.72 .010 160);
+    --gray-7:oklch(.66 .012 160);
+    --gray-8:oklch(.52 .012 160);
+    --gray-9:oklch(.46 .012 160);
+    --gray-10:oklch(.40 .014 160);
+    --gray-11:oklch(.32 .012 160);
+    --gray-12:oklch(.27 .010 160);
+    --gray-13:oklch(.215 .010 160);
+    --gray-14:oklch(.165 .008 160);
+    --green-1:oklch(.95 .03 152);
+    --green-2:oklch(.80 .135 152);
+    --green-3:oklch(.41 .115 152);
+    --green-4:oklch(.30 .05 152);
+    --green-5:oklch(.20 .04 152);
+    --red-1:oklch(.78 .14 27);
+    --red-2:oklch(.45 .17 27);
+    --size-1:4px; --size-2:8px; --size-3:12px; --size-4:16px; --size-5:20px; --size-6:24px;
+    --ease-out-3:cubic-bezier(.22,1,.36,1);
+    /* ドラッグ中だけの浮き表示（装飾ではなく操作状態の提示） */
+    --shadow-drag:0 10px 24px oklch(.2 .01 160 / .28);
+
+    /* --- セマンティック層（shadcn/ui式・面には必ず対の -foreground） --- */
+    --background:var(--gray-1);
+    --foreground:var(--gray-13);
+    --card:var(--gray-0);
+    --card-foreground:var(--gray-13);
+    --muted:var(--gray-2);
+    --muted-foreground:var(--gray-10);
+    --primary:var(--green-3);
+    --primary-foreground:var(--gray-0);
+    --accent:var(--green-1);
+    --accent-foreground:var(--green-3);
+    --destructive:var(--red-2);
+    --destructive-foreground:var(--gray-0);
+    --border:var(--gray-6);
+    --input:var(--gray-6);
+    --ring:var(--green-3);
+    --faint:var(--gray-8); /* 未確定プレースホルダ・無効状態のみ（補助情報） */
+
+    /* 角丸は単一 --radius から派生 */
+    --radius:12px;
+    --radius-sm:calc(var(--radius) * .67);
+    --radius-md:var(--radius);
+    --radius-lg:calc(var(--radius) * 1.33);
+    --radius-full:999px;
+
+    /* 屋外寸法（shadcnのsizeを読み替え） */
+    --touch-sm:48px; --touch-md:56px; --touch-lg:64px;
+
+    color-scheme:light dark;
+  }
+  @media (prefers-color-scheme: dark){
+    :where(html){
+      /* 夜ダーク: セマンティック層の割当だけを差し替える */
+      --background:var(--gray-14);
+      --foreground:var(--gray-1);
+      --card:var(--gray-13);
+      --card-foreground:var(--gray-1);
+      --muted:var(--gray-12);
+      --muted-foreground:var(--gray-5);
+      --primary:var(--green-2);
+      --primary-foreground:var(--green-5);
+      --accent:var(--green-4);
+      --accent-foreground:var(--green-2);
+      --destructive:var(--red-1);
+      --destructive-foreground:var(--gray-14);
+      --border:var(--gray-9);
+      --input:var(--gray-9);
+      --ring:var(--green-2);
+      --faint:var(--gray-7);
+      --shadow-drag:0 10px 24px oklch(0 0 0 / .6);
+    }
+  }
+
+  /* --- 意味色の拡張（ピック=青 / ドロップ・警告=赤 / メモ=琥珀 / 良=緑アクセント） --- */
+  :where(html){
+    --blue-1:oklch(.95 .025 250); --blue-2:oklch(.80 .09 250);
+    --blue-3:oklch(.42 .13 250);  --blue-4:oklch(.30 .07 250);
+    --amber-1:oklch(.96 .035 85); --amber-2:oklch(.82 .10 85);
+    --amber-4:oklch(.32 .06 70);
+    --pick:var(--blue-1); --pick-line:oklch(.68 .08 250); --pick-foreground:var(--blue-3);
+    --drop:oklch(.95 .025 27); --drop-line:oklch(.70 .09 27); --drop-foreground:oklch(.42 .17 27);
+    --memo:var(--amber-1); --memo-line:oklch(.70 .09 85);
+    --info:var(--green-1); --info-line:oklch(.66 .08 152);
+    /* JS内のインライン参照（var(--good)等）向けの意味エイリアス */
+    --good:var(--primary); --warn:var(--destructive); --link:var(--blue-3);
+    --ink:var(--foreground); --surface:var(--card); --line:var(--border);
+  }
+  @media (prefers-color-scheme: dark){
+    :where(html){
+      --pick:var(--blue-4); --pick-line:var(--blue-2); --pick-foreground:var(--blue-2);
+      --drop:oklch(.25 .05 27); --drop-line:var(--red-1); --drop-foreground:var(--red-1);
+      --memo:var(--amber-4); --memo-line:var(--amber-2);
+      --info:var(--green-4); --info-line:var(--green-2);
+      --link:var(--blue-2);
+    }
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    font-size:16px;font-feature-settings:"tnum" 1;-webkit-text-size-adjust:100%;}
+  button{font-family:inherit;cursor:pointer;touch-action:manipulation;}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+    outline:3px solid var(--ring);outline-offset:2px;}
+  @media (prefers-reduced-motion: reduce){ *{animation:none !important;transition:none !important;} }
+
+  .wrap{max-width:520px;margin:0 auto;padding:var(--size-3) var(--size-3) var(--size-4);}
+  .card{background:var(--card);color:var(--card-foreground);border:1.5px solid var(--border);
+    border-radius:var(--radius-lg);margin-bottom:var(--size-3);overflow:hidden;}
+  .sec{padding:var(--size-3) var(--size-4);border-bottom:1.5px solid var(--border);}
+  .sec:last-child{border-bottom:0;}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--size-2);}
+  .head b{font-size:20px;}
+  .sub{color:var(--muted-foreground);font-size:14px;}
+  .label{color:var(--muted-foreground);font-size:14px;font-weight:600;margin:0 0 var(--size-2);}
+  .row{display:flex;flex-wrap:wrap;gap:var(--size-2);}
+  .row + .label{margin-top:var(--size-3);}
+  /* チップ/セグメント: variant × size（最小48px） */
+  button{font:inherit;font-size:16px;color:var(--foreground);background:var(--muted);
+    border:1.5px solid var(--border);border-radius:var(--radius-md);
+    padding:10px 14px;min-height:48px;}
+  button:active{background:var(--accent);}
+  button.on{color:var(--primary-foreground);background:var(--primary);border-color:var(--primary);
+    font-weight:700;}
+  button:disabled{opacity:.5;}
+  .seg{display:flex;}
+  .seg button{flex:1 1 0;border-radius:0;margin-left:-1.5px;padding:10px 4px;font-size:16px;}
+  .seg button:first-child{border-radius:var(--radius-md) 0 0 var(--radius-md);margin-left:0;}
+  .seg button:last-child{border-radius:0 var(--radius-md) var(--radius-md) 0;}
+  #cntSeg{flex-wrap:wrap;gap:0;}
+  #cntSeg button{flex:1 1 30%;}
+  #map{height:52vh;min-height:320px;background:var(--muted);}
+  .legend{display:flex;align-items:center;gap:var(--size-2);font-size:14px;color:var(--muted-foreground);}
+  .legend .bar{flex:1 1 auto;height:12px;border-radius:var(--radius-full);
+    border:1.5px solid var(--border);}
+  .note{font-size:15px;color:var(--muted-foreground);margin-top:var(--size-2);line-height:1.55;}
+  .note.warn{color:var(--destructive);font-weight:600;}
+  .empty{padding:var(--size-4);color:var(--muted-foreground);font-size:16px;line-height:1.65;}
+  table.grid{width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed;}
+  table.grid th{font-size:12px;font-weight:600;color:var(--muted-foreground);padding:3px 0;}
+  table.grid td{text-align:center;font-size:15px;font-weight:600;padding:14px 0;
+    border-radius:var(--radius-sm);background:var(--muted);color:var(--foreground);
+    cursor:pointer;border:3px solid transparent;}
+  table.grid td.sel{border-color:var(--primary);}
+  table.grid td.zero{color:var(--faint);}
+  table.grid th.rowh{width:30px;text-align:center;color:var(--foreground);font-size:14px;}
+  /* Leaflet UI（タイル自体は不変） */
+  .leaflet-popup-content{font-size:15px;line-height:1.55;margin:12px 14px;}
+  .leaflet-popup-content-wrapper{background:var(--card);color:var(--card-foreground);
+    border-radius:var(--radius-md);}
+  .leaflet-popup-tip{background:var(--card);}
+  .leaflet-bar a{width:48px;height:48px;line-height:48px;font-size:20px;
+    background:var(--card);color:var(--foreground);border-bottom:1.5px solid var(--border);}
+  .leaflet-control-attribution{background:var(--card) !important;color:var(--muted-foreground);
+    font-size:11px;}
+  .leaflet-control-attribution a{color:var(--muted-foreground);}
+  .wlist .item{display:flex;gap:var(--size-3);padding:var(--size-3) var(--size-4);
+    border-top:1.5px solid var(--border);align-items:flex-start;}
+  .wnum{flex:0 0 32px;height:32px;border-radius:50%;background:var(--primary);
+    color:var(--primary-foreground);text-align:center;line-height:32px;font-size:15px;font-weight:800;}
+  .wbody{flex:1 1 auto;min-width:0;font-size:15px;line-height:1.6;color:var(--muted-foreground);}
+  .wbody b{font-size:17px;color:var(--foreground);}
+  .wbody .acts{display:flex;gap:var(--size-2);margin-top:var(--size-2);flex-wrap:wrap;}
+  .wbody .acts a,.wbody .acts button{display:inline-flex;align-items:center;font-size:15px;
+    font-weight:700;padding:10px 14px;min-height:48px;border-radius:var(--radius-md);
+    border:1.5px solid var(--primary);background:var(--card);color:var(--primary);
+    text-decoration:none;}
+  .wmark{background:var(--primary);color:var(--primary-foreground);border:2px solid var(--card);
+    border-radius:50%;width:28px;height:28px;text-align:center;line-height:24px;
+    font-weight:800;font-size:14px;box-shadow:0 1px 4px oklch(0 0 0/.35);}
+  .cmark{background:var(--destructive);color:var(--destructive-foreground);border:2px solid var(--card);
+    border-radius:var(--radius-sm);width:28px;height:28px;text-align:center;line-height:24px;
+    font-weight:800;font-size:14px;box-shadow:0 1px 4px oklch(0 0 0/.35);}
+  .drow{padding:10px 2px;border-top:1.5px solid var(--border);font-size:14px;
+    color:var(--muted-foreground);line-height:1.55;}
+  .drow b{font-size:16px;color:var(--foreground);}
+  .drow.on b{color:var(--primary);}
+  .hbar{display:flex;align-items:center;gap:var(--size-2);font-size:14px;margin:5px 0;
+    color:var(--muted-foreground);}
+  .hbar b{flex:0 0 72px;font-weight:600;text-align:right;}
+  .hbar i{display:block;height:14px;background:var(--primary);border-radius:4px;min-width:2px;}
+  select.pick{width:100%;min-height:56px;font-size:16px;padding:12px;
+    border-radius:var(--radius-md);border:1.5px solid var(--input);
+    background:var(--card);color:var(--foreground);margin-top:var(--size-2);}
+  .big{font-size:24px;font-weight:800;color:var(--foreground);}
+  .vbadge{position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:2000;
+    font-size:11px;line-height:1.5;padding:2px 8px;border-radius:var(--radius-full);
+    background:var(--card);color:var(--muted-foreground);border:1.5px solid var(--border);
+    pointer-events:none;}
+  .clab{font-size:11px;font-weight:800;line-height:1.35;padding:1px 5px;
+    border-radius:var(--radius-sm);background:var(--card);border:1.5px solid;
+    text-align:center;white-space:nowrap;}
+  .verbar{text-align:center;color:var(--faint);font-size:12px;padding-top:4px;}
+</style>
+</head>
+<body>
+<div class="vbadge" id="vbadge"></div>
+<div class="wrap">
+
+  <div class="card">
+    <div class="sec">
+      <div class="head"><b>リクエストの分布</b><span class="sub" id="status">読み込んでいます</span></div>
+      <div class="seg" id="modeSeg" style="margin-top:8px">
+        <button data-v="store" class="on">店の位置</button>
+        <button data-v="me">鳴ったときの自分の位置</button>
+      </div>
+      <div class="note" id="modeNote"></div>
+      <div class="label" style="margin-top:10px">店からの半径</div>
+      <div class="seg" id="radSeg"></div>
+      <div class="label" style="margin-top:10px">店まわりの表示</div>
+      <div class="seg" id="cntSeg"></div>
+      <div class="note" id="radNote"></div>
+      <div class="note" id="cntNote"></div>
+      <div class="label" style="margin-top:10px">中央線の帯（南北）</div>
+      <div class="seg" id="corrSeg"></div>
+      <div class="note" id="corrNote"></div>
+      <div class="label" style="margin-top:10px">店を指定して「鳴ったときの自分の位置」を見る</div>
+      <select class="pick" id="ringSel" style="margin-top:0"></select>
+      <div class="note" id="ringNote"></div>
+      <div class="label" style="margin-top:10px">レイヤー（表示オン/オフ）</div>
+      <div class="row" id="layerChips"></div>
+    </div>
+    <div id="map"></div>
+    <div class="sec">
+      <div class="legend"><span id="legLo"></span><div class="bar" id="legBar"></div><span id="legHi"></span></div>
+      <div class="note" id="mapNote"></div>
+      <div class="row" style="margin-top:8px"><button id="fitBtn" type="button">全体を表示</button><button id="meBtn" type="button">現在地へ</button></div>
+    </div>
+  </div>
+
+  <div class="card" id="coverCard">
+    <div class="sec">
+      <div class="head"><b style="font-size:16px">店の重なりが多い場所</b><span class="sub" id="coverSub"></span></div>
+      <div class="note">円の半径の中に入る店の数と、過去に鳴った件数の合計で数えています。地図をタップすると、その地点の数値が出ます。</div>
+    </div>
+    <div class="wlist" id="coverList"></div>
+  </div>
+
+  <div class="card" id="deadCard" hidden>
+    <div class="sec">
+      <div class="head"><b style="font-size:16px">受けにくい場所（デッドゾーン）</b><span class="sub" id="deadSub"></span></div>
+      <div class="note" id="deadNote"></div>
+    </div>
+    <div class="wlist" id="deadList"></div>
+  </div>
+
+  <div class="card" id="waitCard">
+    <div class="sec">
+      <div class="head"><b>次の待機の候補</b><span class="sub" id="waitNow"></span></div>
+      <div class="seg" id="waitWhenSeg" style="margin-top:8px"></div>
+      <div class="label" style="margin-top:10px">まとめ方</div>
+      <div class="seg" id="waitGridSeg"></div>
+      <div class="label" style="margin-top:10px">現在地からの範囲</div>
+      <div class="seg" id="waitRadSeg"></div>
+      <div class="row" style="margin-top:8px"><button id="locBtn" type="button">現在地を使う</button></div>
+      <div class="note" id="waitNote"></div>
+    </div>
+    <div class="wlist" id="waitList"></div>
+  </div>
+
+  <div class="card" id="distCard">
+    <div class="sec">
+      <div class="head"><b style="font-size:16px">店ごとの「鳴った距離」</b><span class="sub">自分の位置 → 店</span></div>
+      <select class="pick" id="distSel"></select>
+      <div id="distOut" style="margin-top:10px"></div>
+      <div class="label" style="margin-top:14px">店ごとの比較（3件以上の店）</div>
+      <div class="seg" id="distSortSeg"></div>
+      <div id="distList" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <div class="card" id="nextCard">
+    <div class="sec">
+      <div class="head"><b style="font-size:16px">次のリクエストまでの目安</b><span class="sub">配達完了から</span></div>
+      <select class="pick" id="nextSel"></select>
+      <div class="seg" id="nextWhenSeg" style="margin-top:8px"></div>
+      <div id="nextOut" style="margin-top:10px"></div>
+      <div class="note">配達先の町（住所から判定）と完了の時間帯が近い過去の記録で、完了から次の受信までの時間を数えています。完了時刻が未記録のものは「受信＋提示分」で推定しています。90分を超える空きは休憩とみなして除外しています。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec">
+      <div class="label">曜日</div>
+      <div class="row" id="dayChips"></div>
+      <div class="label">時間帯</div>
+      <div class="row" id="bandChips"></div>
+      <div class="label">種類</div>
+      <div class="row" id="kindChips"></div>
+      <div class="label">案件の長さ（分け方）</div>
+      <div class="seg" id="lenBySeg"></div>
+      <div class="label" style="margin-top:10px">案件の長さ</div>
+      <div class="row" id="lenChips"></div>
+      <div class="note" id="lenNote"></div>
+      <div class="label">期間</div>
+      <div class="seg" id="periodSeg"></div>
+    </div>
+    <div class="sec">
+      <div class="label">地図のまとめ方（1つの丸にまとめる範囲）</div>
+      <div class="seg" id="gridSeg"></div>
+      <div class="label" style="margin-top:10px">丸の色</div>
+      <div class="seg" id="colorSeg"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec">
+      <div class="head"><b style="font-size:16px">曜日 × 時間帯</b><span class="sub">タップで絞り込み</span></div>
+      <div class="seg" id="tmetricSeg" style="margin:8px 0"></div>
+      <div id="gridTable"></div>
+      <div class="row" style="margin-top:8px"><button id="resetBtn" type="button">曜日・時間帯を全部に戻す</button></div>
+    </div>
+  </div>
+
+  <div class="card" id="importCard" hidden>
+    <div class="sec">
+      <div class="note" id="importNote" style="margin-top:0"></div>
+      <div class="row" style="margin-top:8px"><button id="importBtn" type="button">店の位置を取り込む</button></div>
+    </div>
+  </div>
+
+  <div class="verbar" id="verbar"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+var MAP_VERSION = '2026-12-13-01';
+var API_URL = 'https://script.google.com/macros/s/AKfycbxcQPRdgT4niOmlhP5c6mfKZr5aeDhKqgwYBlxpUqtCT2h05zYcI6P_VD8SFWub87-gAw/exec';
+
+var DOW = ['月', '火', '水', '木', '金', '土', '日'];
+var BANDS = [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]];
+var HOME = [35.698, 139.414]; // 立川駅あたり
+
+var ALL = [];        // 全件
+var META = { stores: 0, located: 0, notFound: 0 };
+var MAXDAY = 0;      // データにある一番新しい日（日数）
+
+var F = {
+  mode: 'store',
+  days: [true, true, true, true, true, true, true],
+  bands: [true, true, true, true, true, true, true, true],
+  kinds: { normal: true, shop: true },
+  view: 'none',              // 店まわりの表示 none / circle(円) / stores・n・sum(等高線) / dead(デッドゾーン)
+  rad: 1,                    // 半径(km)
+  lenBy: 'km',               // 案件の長さの分け方 km(距離) / price(金額)
+  len: [true, true, true],   // ショート／ミドル／ロング
+  period: 'all',
+  grid: 300,
+  color: 'rate',
+  tmetric: 'count',
+  corr: true,                // 中央線の帯を出す
+  ringStore: '*',            // 鳴り点を表示する店（'*'は非表示）
+  layers: { cells: true, ring: true, wait: true, cover: true }
+};
+
+var map = null, layer = null, rlayer = null, fitNext = true;
+
+function $(id) { return document.getElementById(id); }
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function yen(n) { return Math.round(n).toLocaleString('ja-JP') + '円'; }
+
+/* ---------- データ ---------- */
+
+// 案件の長さ：距離（提示のkm）で判定。金額で分けるときは、通常は提示金額（〜380／381〜459／460〜）、追加配達は距離
+var LEN_NAMES = ['ショート', 'ミドル', 'ロング'];
+var KM_SM = 2.4, KM_ML = 3.5;   // 追加配達の距離の境目(km)。通常配達の距離の分布から決めた目安
+function lenOf(price, km, add) {
+  if (F.lenBy === 'km' || add) return km == null ? null : km <= KM_SM ? 0 : km <= KM_ML ? 1 : 2;
+  return price == null ? null : price <= 380 ? 0 : price <= 459 ? 1 : 2;
+}
+
+function decode(r) {
+  var ts = r[0];
+  var y = +ts.slice(0, 4), m = +ts.slice(5, 7), d = +ts.slice(8, 10), h = +ts.slice(11, 13);
+  var utc = Date.UTC(y, m - 1, d);
+  return {
+    ts: ts,
+    day: Math.floor(utc / 86400000),
+    dow: (new Date(utc).getUTCDay() + 6) % 7, // 月=0 … 日=6
+    hour: h,
+    band: Math.floor(h / 3),
+    store: r[1],
+    shop: r[2] === 1,
+    price: r[3], min: r[4], km: r[5],
+    add: r[6] === 1, len: lenOf(r[3], r[5], r[6] === 1),
+    sLat: r[7], sLng: r[8],
+    rLat: r[9], rLng: r[10],
+    act: r[11], addr: r[12] || '', done: r[13] || null,
+    rate: (r[3] != null && r[4]) ? r[3] / r[4] * 60 : null
+  };
+}
+
+function loadData() {
+  $('status').textContent = '読み込んでいます';
+  return fetch(API_URL + '?pts=1')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      ALL = (d.rows || []).map(decode);
+      META = { stores: d.stores || 0, located: d.located || 0, notFound: d.notFound || 0 };
+      mergeStores();
+      computeGaps();
+      MAXDAY = ALL.reduce(function (a, p) { return Math.max(a, p.day); }, 0);
+      fitNext = true;
+      renderAll();
+    })
+    .catch(function () {
+      $('status').textContent = '取得できませんでした';
+      $('mapNote').textContent = '電波状況を確認して、開き直してください。';
+    });
+}
+
+/* ---------- 絞り込み ---------- */
+
+function passBase(p, skipLen) {
+  if (!skipLen && p.len != null && !F.len[p.len]) return false;
+  if (p.shop ? !F.kinds.shop : !F.kinds.normal) return false;
+  if (F.period !== 'all' && p.day < MAXDAY - (F.period === '7' ? 6 : 29)) return false;
+  return true;
+}
+
+function passTime(p) { return F.days[p.dow] && F.bands[p.band]; }
+
+function filtered() { return ALL.filter(function (p) { return passBase(p) && passTime(p); }); }
+
+function allDaysBands() {
+  return F.days.every(Boolean) && F.bands.every(Boolean);
+}
+
+/* ---------- 地図 ---------- */
+
+function cellsOf(rows) {
+  var dLat = F.grid / 111000;
+  var dLng = F.grid / (111000 * Math.cos(35.7 * Math.PI / 180));
+  var m = {};
+  rows.forEach(function (p) {
+    var lat = F.mode === 'store' ? p.sLat : p.rLat;
+    var lng = F.mode === 'store' ? p.sLng : p.rLng;
+    if (lat == null || lng == null) return;
+    var k = Math.floor(lat / dLat) + ',' + Math.floor(lng / dLng);
+    var c = m[k] || (m[k] = { n: 0, sLat: 0, sLng: 0, price: 0, np: 0, rate: 0, nr: 0, min: 0, nm: 0, stores: {} });
+    c.n++; c.sLat += lat; c.sLng += lng;
+    if (p.price != null) { c.price += p.price; c.np++; }
+    if (p.rate != null) { c.rate += p.rate; c.nr++; }
+    if (p.min != null) { c.min += p.min; c.nm++; }
+    c.stores[p.store] = (c.stores[p.store] || 0) + 1;
+  });
+  return Object.keys(m).map(function (k) {
+    var c = m[k];
+    return {
+      n: c.n, lat: c.sLat / c.n, lng: c.sLng / c.n,
+      price: c.np ? c.price / c.np : null,
+      rate: c.nr ? c.rate / c.nr : null,
+      min: c.nm ? c.min / c.nm : null,
+      stores: c.stores
+    };
+  });
+}
+
+function pct(arr, q) {
+  if (!arr.length) return 0;
+  var s = arr.slice().sort(function (a, b) { return a - b; });
+  return s[Math.min(s.length - 1, Math.floor((s.length - 1) * q))];
+}
+
+function metricOf(c) { return F.color === 'rate' ? c.rate : F.color === 'price' ? c.price : c.n; }
+
+function colorAt(t) {
+  t = Math.max(0, Math.min(1, t));
+  if (F.color === 'count') return 'hsl(215,72%,' + (66 - t * 30) + '%)';
+  return 'hsl(' + (128 - t * 120) + ',70%,44%)'; // 低い=緑、高い=赤
+}
+
+function gradientCss() {
+  var stops = [];
+  for (var i = 0; i <= 4; i++) stops.push(colorAt(i / 4));
+  return 'linear-gradient(to right,' + stops.join(',') + ')';
+}
+
+function fmtMetric(v) {
+  if (v == null) return '—';
+  return F.color === 'count' ? Math.round(v) + '件' : yen(v) + (F.color === 'rate' ? '/時' : '');
+}
+
+function drawCircles(rows) {
+  if (!clayer) return;
+  clayer.clearLayers();
+  var m = {};
+  rows.forEach(function (p) {
+    if (p.sLat == null) return;
+    var o = m[p.store] || (m[p.store] = { lat: 0, lng: 0, n: 0 });
+    o.lat += p.sLat; o.lng += p.sLng; o.n++;
+  });
+  var names = Object.keys(m);
+  if (F.view === 'circle') {
+    names.forEach(function (k) {
+      var o = m[k];
+      L.circle([o.lat / o.n, o.lng / o.n], { radius: F.rad * 1000, pane: 'circles', interactive: false,
+        color: '#2d6cdf', weight: 1, opacity: 0.7, fillColor: '#2d6cdf', fillOpacity: 0.07 }).addTo(clayer);
+    });
+  }
+  $('radNote').textContent = F.view === 'circle'
+    ? '鳴ったことのある店 ' + names.length + '店を中心に、半径' + (F.rad < 1 ? F.rad * 1000 + 'm' : F.rad + 'km') + 'の円（絞り込み中の記録が対象）'
+    : '';
+}
+
+function drawRing() {
+  if (!rlayer || !window.L) return;
+  rlayer.clearLayers();
+  var note = $('ringNote');
+  if (!F.layers.ring || F.ringStore === '*') {
+    note.textContent = F.ringStore === '*' ? '店を選ぶと、その店が鳴ったときの自分の位置を点で表示します（赤い点）。' : '';
+    return;
+  }
+  var rows = filtered().filter(function (p) { return p.store === F.ringStore && p.rLat != null; });
+  var sp = rows.filter(function (p) { return p.sLat != null; })[0];
+  rows.forEach(function (p) {
+    L.circleMarker([p.rLat, p.rLng], { radius: 5, color: '#ffffff', weight: 1.5,
+      fillColor: '#d43a2f', fillOpacity: 0.85, bubblingMouseEvents: false })
+      .bindPopup(esc(p.store) + '<br>' + esc(p.ts) + (p.price != null ? '<br>' + yen(p.price) : '')
+        + (sp ? '<br>店まで直線 ' + hav(p.rLat, p.rLng, sp.sLat, sp.sLng).toFixed(2) + 'km' : ''))
+      .addTo(rlayer);
+  });
+  if (sp) {
+    [500, 1000].forEach(function (r) {
+      L.circle([sp.sLat, sp.sLng], { radius: r, pane: 'circles', interactive: false,
+        color: '#d43a2f', weight: 1, dashArray: '4 4', opacity: 0.7, fill: false }).addTo(rlayer);
+    });
+    L.circleMarker([sp.sLat, sp.sLng], { radius: 8, color: '#ffffff', weight: 2,
+      fillColor: '#14202a', fillOpacity: 1 }).bindPopup(esc(F.ringStore)).addTo(rlayer);
+  }
+  var north = rows.filter(function (p) { return p.rLat > 35.698; }).length;
+  var ds = sp ? rows.map(function (p) { return hav(p.rLat, p.rLng, sp.sLat, sp.sLng); }) : [];
+  note.textContent = rows.length + '件（立川駅より北 ' + north + '件／南 ' + (rows.length - north) + '件）'
+    + (ds.length ? '。店まで直線 中央値 ' + pct(ds, 0.5).toFixed(2) + 'km、最大 ' + pct(ds, 1).toFixed(2) + 'km。破線は店から500m／1km。' : '');
+}
+
+function renderRingSel() {
+  var rows = ALL.filter(function (p) { return p.rLat != null; });
+  var cnt = {};
+  rows.forEach(function (p) { cnt[p.store] = (cnt[p.store] || 0) + 1; });
+  var names = Object.keys(cnt).filter(function (k) { return cnt[k] >= 3; })
+    .sort(function (a, b) { return cnt[b] - cnt[a]; });
+  var sel = $('ringSel');
+  var h = '<option value="*">表示しない</option>';
+  names.forEach(function (k) { h += '<option value="' + esc(k) + '">' + esc(k) + '（' + cnt[k] + '件）</option>'; });
+  sel.innerHTML = h;
+  if (F.ringStore !== '*' && !cnt[F.ringStore]) F.ringStore = '*';
+  sel.value = F.ringStore;
+  sel.onchange = function () {
+    F.ringStore = sel.value;
+    if (F.ringStore !== '*') F.layers.ring = true;
+    renderControls();
+    drawRing();
+    if (map && F.ringStore !== '*') {
+      var pts = filtered().filter(function (p) { return p.store === F.ringStore && p.rLat != null; })
+        .map(function (p) { return [p.rLat, p.rLng]; });
+      if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 16 });
+    }
+  };
+}
+
+function renderMap() {
+  var rows = filtered();
+  drawCircles(rows);
+  var cells = cellsOf(rows);
+  var withPos = rows.filter(function (p) { return (F.mode === 'store' ? p.sLat : p.rLat) != null; }).length;
+
+  if (map && window.L) {
+    layer.clearLayers();
+    if (!F.layers.cells) cells = [];
+    var vals = cells.map(metricOf).filter(function (v) { return v != null; });
+    var lo = pct(vals, 0.1), hi = pct(vals, 0.9);
+    var pts = [];
+    cells.forEach(function (c) {
+      var v = metricOf(c);
+      var t = (v == null) ? 0.5 : (hi > lo ? (v - lo) / (hi - lo) : 0.5);
+      var color = colorAt(t);
+      var top = Object.keys(c.stores).sort(function (a, b) { return c.stores[b] - c.stores[a]; }).slice(0, 3)
+        .map(function (s) { return esc(s) + '（' + c.stores[s] + '）'; }).join('<br>');
+      var html = '<b>' + c.n + '件</b><br>'
+        + '平均報酬 ' + (c.price != null ? yen(c.price) : '—') + '<br>'
+        + '平均時給（提示） ' + (c.rate != null ? yen(c.rate) : '—') + '<br>'
+        + '平均提示 ' + (c.min != null ? Math.round(c.min) + '分' : '—')
+        + (F.mode === 'store' && top ? '<hr style="border:0;border-top:1px solid #ddd">' + top : '');
+      L.circleMarker([c.lat, c.lng], {
+        radius: 5 + Math.sqrt(c.n) * 4.5, color: '#ffffff', weight: 1.5, fillColor: color, fillOpacity: 0.62, bubblingMouseEvents: false
+      }).bindPopup(html).addTo(layer);
+      pts.push([c.lat, c.lng]);
+    });
+    if (fitNext) {
+      if (holdFit) holdFit = false;
+      else if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 15 });
+      else map.setView(HOME, 12);
+      fitNext = false; fittedOnce = true;
+    }
+    $('legBar').style.background = gradientCss();
+    $('legLo').textContent = vals.length ? fmtMetric(lo) : '';
+    $('legHi').textContent = vals.length ? fmtMetric(hi) : '';
+  }
+
+  var note = '表示 ' + rows.length + '件（全' + ALL.length + '件）';
+  if (F.mode === 'store') note += ' ／ 位置のある店 ' + META.located + '/' + META.stores;
+  else note += ' ／ 位置のある記録 ' + withPos + '件';
+  $('mapNote').className = 'note';
+  $('mapNote').textContent = note;
+  drawRing();
+  if (F.mode === 'me' && withPos === 0) {
+    $('mapNote').className = 'note warn';
+    $('mapNote').textContent = note + '。位置の記録は、ショートカットに位置を足した日以降のものだけです。溜まるまで、店の位置でご覧ください。';
+  }
+}
+
+/* ---------- 曜日 × 時間帯の表 ---------- */
+
+function statOf(rows) {
+  var n = rows.length, sp = 0, np = 0, sr = 0, nr = 0, sm = 0, nm = 0;
+  rows.forEach(function (p) {
+    if (p.price != null) { sp += p.price; np++; }
+    if (p.rate != null) { sr += p.rate; nr++; }
+    if (p.min != null) { sm += p.min; nm++; }
+  });
+  return { n: n, price: np ? sp / np : null, rate: nr ? sr / nr : null, min: nm ? sm / nm : null };
+}
+
+function tvalue(st) {
+  return F.tmetric === 'count' ? st.n : F.tmetric === 'price' ? st.price : F.tmetric === 'rate' ? st.rate : st.min;
+}
+
+function renderTable() {
+  var base = ALL.filter(passBase);
+  var cell = [], flat = [];
+  for (var d = 0; d < 7; d++) {
+    cell[d] = [];
+    for (var b = 0; b < 8; b++) {
+      var st = statOf(base.filter(function (p) { return p.dow === d && p.band === b; }));
+      cell[d][b] = st;
+      var v = tvalue(st);
+      if (v != null && st.n > 0) flat.push(v);
+    }
+  }
+  var lo = F.tmetric === 'count' ? 0 : pct(flat, 0.05), hi = pct(flat, 0.95);
+
+  var html = '<table class="grid"><tr><th class="rowh"></th>';
+  BANDS.forEach(function (bd) { html += '<th>' + bd[0] + '</th>'; });
+  html += '</tr>';
+  for (var d2 = 0; d2 < 7; d2++) {
+    html += '<tr><th class="rowh">' + DOW[d2] + '</th>';
+    for (var b2 = 0; b2 < 8; b2++) {
+      var s = cell[d2][b2], v2 = tvalue(s);
+      var cls = (!allDaysBands() && F.days[d2] && F.bands[b2]) ? ' sel' : '';
+      if (!s.n || v2 == null) { html += '<td class="zero' + cls + '" data-d="' + d2 + '" data-b="' + b2 + '">·</td>'; continue; }
+      var t = hi > lo ? Math.max(0, Math.min(1, (v2 - lo) / (hi - lo))) : 0.5;
+      var txt = F.tmetric === 'count' ? s.n : F.tmetric === 'min' ? Math.round(v2) : Math.round(v2);
+      var bg = 'rgba(31,95,168,' + (0.12 + t * 0.62).toFixed(2) + ')';
+      html += '<td class="' + cls.trim() + '" style="background:' + bg + ';color:' + (t > 0.55 ? '#fff' : 'var(--ink)') + '" data-d="' + d2 + '" data-b="' + b2 + '">' + txt + '</td>';
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  html += '<div class="note">列は時間帯の開始時刻（0＝0〜3時）。'
+    + (F.tmetric === 'count' ? '数字は件数。' : F.tmetric === 'price' ? '数字は平均報酬（円）。' : F.tmetric === 'rate' ? '数字は平均時給（提示の金額÷分、円/時）。' : '数字は平均の提示分。')
+    + '</div>';
+  $('gridTable').innerHTML = html;
+
+  Array.prototype.forEach.call($('gridTable').querySelectorAll('td'), function (td) {
+    td.onclick = function () {
+      var d = +td.getAttribute('data-d'), b = +td.getAttribute('data-b');
+      var only = F.days.filter(Boolean).length === 1 && F.days[d] && F.bands.filter(Boolean).length === 1 && F.bands[b];
+      if (only) { F.days = F.days.map(function () { return true; }); F.bands = F.bands.map(function () { return true; }); }
+      else { F.days = F.days.map(function (_, i) { return i === d; }); F.bands = F.bands.map(function (_, i) { return i === b; }); }
+      fitNext = true;
+      renderAll();
+    };
+  });
+}
+
+/* ---------- 操作部品 ---------- */
+
+function seg(el, items, current, onPick) {
+  el.innerHTML = '';
+  items.forEach(function (it) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = it[1];
+    b.setAttribute('data-v', String(it[0]));
+    if (String(it[0]) === String(current)) b.className = 'on';
+    b.onclick = function () { onPick(it[0]); };
+    el.appendChild(b);
+  });
+}
+
+function chips(el, labels, flags, onToggle) {
+  el.innerHTML = '';
+  labels.forEach(function (lb, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = lb;
+    if (flags[i]) b.className = 'on';
+    b.onclick = function () { onToggle(i); };
+    el.appendChild(b);
+  });
+}
+
+function renderControls() {
+  seg($('cntSeg'), [['none', 'なし'], ['circle', '円'], ['stores', '店数の線'], ['n', '件数の線'], ['sum', '店数+件数の線'], ['dead', 'デッドゾーン']], F.view, function (v) { F.view = v; renderControls(); renderMap(); renderCover(); });
+  seg($('corrSeg'), [[1, '表示'], [0, '非表示']], F.corr ? 1 : 0, function (v) { F.corr = +v === 1; renderControls(); drawCorridor(); });
+  chips($('layerChips'), ['集計の丸', '鳴り点', '待機候補', '店の重なり'],
+    [F.layers.cells, F.layers.ring, F.layers.wait, F.layers.cover], function (i) {
+      var key = ['cells', 'ring', 'wait', 'cover'][i];
+      F.layers[key] = !F.layers[key];
+      if (map && window.L) {
+        if (key === 'wait' && wlayer) { if (F.layers.wait) wlayer.addTo(map); else map.removeLayer(wlayer); }
+        if (key === 'cover') {
+          [cvlayer, tlayer].forEach(function (l) {
+            if (!l) return;
+            if (F.layers.cover) l.addTo(map); else map.removeLayer(l);
+          });
+        }
+      }
+      renderControls(); renderMap();
+    });
+  seg($('radSeg'), [[0.5, '500m'], [1, '1km'], [1.5, '1.5km'], [2, '2km']], F.rad, function (v) { F.rad = +v; renderControls(); renderMap(); renderCover(); });
+  seg($('modeSeg'), [['store', '店の位置'], ['me', '鳴ったときの自分の位置']], F.mode, function (v) { F.mode = v; fitNext = true; renderAll(); });
+  $('modeNote').textContent = F.mode === 'store'
+    ? 'リクエストが出た店の場所（過去分も含む）。'
+    : '鳴ったとき（キャプチャ時）の自分の位置。';
+
+  chips($('dayChips'), DOW, F.days, function (i) {
+    F.days[i] = !F.days[i];
+    if (!F.days.some(Boolean)) F.days[i] = true; // 全部外れないようにする
+    fitNext = true; renderAll();
+  });
+  chips($('bandChips'), BANDS.map(function (b) { return b[0] + '–' + b[1]; }), F.bands, function (i) {
+    F.bands[i] = !F.bands[i];
+    if (!F.bands.some(Boolean)) F.bands[i] = true;
+    fitNext = true; renderAll();
+  });
+  chips($('kindChips'), ['通常の配達', '買い物代行'], [F.kinds.normal, F.kinds.shop], function (i) {
+    var key = i === 0 ? 'normal' : 'shop';
+    F.kinds[key] = !F.kinds[key];
+    if (!F.kinds.normal && !F.kinds.shop) F.kinds[key] = true;
+    fitNext = true; renderAll();
+  });
+  seg($('lenBySeg'), [['km', '距離'], ['price', '金額']], F.lenBy, function (v) {
+    F.lenBy = v;
+    ALL.forEach(function (p) { p.len = lenOf(p.price, p.km, p.add); });
+    fitNext = true; renderAll();
+  });
+  chips($('lenChips'), LEN_NAMES, F.len, function (i) {
+    F.len[i] = !F.len[i];
+    if (!F.len.some(Boolean)) F.len[i] = true;
+    fitNext = true; renderAll();
+  });
+  var ls = '', base = ALL.filter(function (p) { return passBase(p, true) && p.len != null; });
+  LEN_NAMES.forEach(function (nm, i) {
+    var g = base.filter(function (p) { return p.len === i; });
+    var rs = g.filter(function (p) { return p.rate != null; });
+    ls += nm + ' ' + g.length + '件' + (rs.length ? '・平均時給(提示) ' + yen(rs.reduce(function (a, p) { return a + p.rate; }, 0) / rs.length) : '') + '\n';
+  });
+  $('lenNote').style.whiteSpace = 'pre-line';
+  $('lenNote').textContent = ls + (F.lenBy === 'km'
+    ? '提示の距離で判定（〜' + KM_SM + 'km／〜' + KM_ML + 'km／それ以上）。追加配達もその距離で分けています。'
+    : '通常は提示金額（〜380円／381〜459円／460円〜）。追加配達は距離（〜' + KM_SM + 'km／〜' + KM_ML + 'km／それ以上）で判定。');
+  seg($('periodSeg'), [['all', '全期間'], ['30', '直近30日'], ['7', '直近7日']], F.period, function (v) { F.period = v; fitNext = true; renderAll(); });
+  seg($('gridSeg'), [[150, '150m'], [300, '300m'], [600, '600m'], [1000, '1km']], F.grid, function (v) { F.grid = +v; renderAll(); });
+  seg($('colorSeg'), [['rate', '時給'], ['price', '報酬'], ['count', '件数']], F.color, function (v) { F.color = v; renderAll(); });
+  seg($('tmetricSeg'), [['count', '件数'], ['price', '報酬'], ['rate', '時給'], ['min', '提示分']], F.tmetric, function (v) { F.tmetric = v; renderAll(); });
+}
+
+function renderImport() {
+  var pending = META.stores - META.located - META.notFound;
+  var card = $('importCard');
+  if (pending > 0) {
+    card.hidden = false;
+    $('importNote').textContent = '位置が未取得の店が約' + pending + '店あります。取り込むと、店の位置の地図に反映されます（Googleの地図APIを使うため、少し時間がかかります）。';
+  } else {
+    card.hidden = true;
+  }
+}
+
+
+/* ---------- 待機の候補 ---------- */
+
+var W = { when: 'now', grid: 600, radius: 0, pos: null };
+var clayer = null, dlayer = null, ctlayer = null, cvlayer = null, tlayer = null, wlayer = null, wRank = [], wMarkers = [];
+
+function hav(lat1, lng1, lat2, lng2) {
+  var r = Math.PI / 180;
+  var a = Math.pow(Math.sin((lat2 - lat1) * r / 2), 2)
+    + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.pow(Math.sin((lng2 - lng1) * r / 2), 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function tokyoAt(offsetH) {
+  var t = new Date(Date.now() + 9 * 3600000 + offsetH * 3600000);
+  return { dow: (t.getUTCDay() + 6) % 7, hour: t.getUTCHours() + t.getUTCMinutes() / 60 };
+}
+
+function waitTarget() {
+  return W.when === 'now' ? tokyoAt(0) : W.when === 'next' ? tokyoAt(3) : null;
+}
+
+// 記録がその時間帯・曜日にどれだけ近いか（0〜1）
+function slotWeight(p, tg) {
+  if (!tg) return 1;
+  var dh = Math.abs(p.hour + 0.5 - tg.hour);
+  dh = Math.min(dh, 24 - dh);
+  if (dh > 1.5) return 0;
+  var dw = p.dow === tg.dow ? 1 : ((p.dow >= 5) === (tg.dow >= 5) ? 0.4 : 0);
+  return dw * (dh <= 0.5 ? 1 : 0.7);
+}
+
+function waitRank() {
+  var rows = ALL.filter(passBase);
+  var meCount = rows.filter(function (p) { return p.rLat != null; }).length;
+  var basis = meCount >= 40 ? 'me' : 'store';
+  var tg = waitTarget();
+  var rs = rows.filter(function (p) { return p.rate != null; });
+  var gRate = rs.length ? rs.reduce(function (a, p) { return a + p.rate; }, 0) / rs.length : 0;
+  var dLat = W.grid / 111000;
+  var dLng = W.grid / (111000 * Math.cos(35.7 * Math.PI / 180));
+  var m = {};
+  rows.forEach(function (p) {
+    var lat = basis === 'me' ? p.rLat : p.sLat;
+    var lng = basis === 'me' ? p.rLng : p.sLng;
+    if (lat == null || lng == null) return;
+    var w = slotWeight(p, tg);
+    if (w <= 0) return;
+    var k = Math.floor(lat / dLat) + ',' + Math.floor(lng / dLng);
+    var c = m[k] || (m[k] = { w: 0, n: 0, wr: 0, wrw: 0, sLat: 0, sLng: 0, stores: {} });
+    c.w += w; c.n++; c.sLat += lat; c.sLng += lng;
+    if (p.rate != null) { c.wr += w * p.rate; c.wrw += w; }
+    c.stores[p.store] = (c.stores[p.store] || 0) + 1;
+  });
+  var useRad = W.pos && W.radius > 0;
+  var list = Object.keys(m).map(function (k) {
+    var c = m[k];
+    var lat = c.sLat / c.n, lng = c.sLng / c.n;
+    var rate = (c.wr + 3 * gRate) / (c.wrw + 3);   // 件数が少ない所は全体平均に寄せる
+    return {
+      n: c.n, w: c.w, rate: rate, score: c.w * rate, lat: lat, lng: lng, stores: c.stores,
+      dist: W.pos ? hav(W.pos.lat, W.pos.lng, lat, lng) : null
+    };
+  }).filter(function (c) {
+    return c.w >= 1 && (!useRad || c.dist <= W.radius);
+  });
+  list.sort(function (a, b) { return b.score - a.score; });
+  return { list: list.slice(0, 5), basis: basis, meCount: meCount, base: rows.length };
+}
+
+function renderWait() {
+  seg($('waitWhenSeg'), [['now', '今の時間'], ['next', '3時間後'], ['all', '時間を問わず']], W.when, function (v) { W.when = v; renderWait(); });
+  seg($('waitGridSeg'), [[300, '300m'], [600, '600m'], [1000, '1km']], W.grid, function (v) { W.grid = +v; renderWait(); });
+  seg($('waitRadSeg'), [[0, '指定なし'], [3, '3km'], [1.5, '1.5km'], [0.8, '800m']], W.radius, function (v) { W.radius = +v; renderWait(); });
+
+  var tg = waitTarget() || tokyoAt(0);
+  var now = tokyoAt(0);
+  $('waitNow').textContent = '今 ' + DOW[now.dow] + '曜 ' + Math.floor(now.hour) + '時台';
+
+  var r = waitRank();
+  wRank = r.list;
+  var html = '';
+  var note = r.basis === 'me'
+    ? '鳴ったときの自分の位置（' + r.meCount + '件）から集計しています。'
+    : '自分の位置の記録がまだ少ない（' + r.meCount + '件）ため、店の位置で集計しています。店の位置は「注文が出る場所」で、待機する場所そのものではありません。';
+  note += ' 順位は「その時間帯に鳴った多さ × 提示の時給」です。件数は、あなたが稼働していた場所・時間に偏ります。';
+  if (W.radius > 0 && !W.pos) note += ' 範囲を使うには「現在地を使う」を押してください。';
+  $('waitNote').textContent = note;
+
+  if (!r.list.length) {
+    html = '<div class="empty">この条件で候補にできる記録が足りません。「時間を問わず」にするか、範囲を広げてみてください。</div>';
+  } else {
+    r.list.forEach(function (c, i) {
+      var names = Object.keys(c.stores).sort(function (a, b) { return c.stores[b] - c.stores[a]; });
+      var top = names.slice(0, 2).map(function (s) { return esc(s) + '（' + c.stores[s] + '）'; }).join('、');
+      html += '<div class="item"><div class="wnum">' + (i + 1) + '</div><div class="wbody">'
+        + '<b>' + (top || '（店名なし）') + (names.length > 2 ? ' ほか' : '') + '</b><br>'
+        + '該当 ' + c.n + '件 ／ 平均時給（提示） ' + yen(c.rate)
+        + (c.dist != null ? ' ／ 現在地から ' + c.dist.toFixed(1) + 'km' : '')
+        + '<div class="acts"><button type="button" data-i="' + i + '">地図で見る</button>'
+        + '<a href="https://maps.apple.com/?daddr=' + c.lat.toFixed(5) + ',' + c.lng.toFixed(5) + '&dirflg=d">経路</a></div>'
+        + '</div></div>';
+    });
+  }
+  $('waitList').innerHTML = html;
+  Array.prototype.forEach.call($('waitList').querySelectorAll('button[data-i]'), function (b) {
+    b.onclick = function () { focusWait(+b.getAttribute('data-i')); };
+  });
+  drawWait();
+}
+
+function drawWait() {
+  if (!map || !window.L || !wlayer) return;
+  wlayer.clearLayers();
+  wMarkers = [];
+  wRank.forEach(function (c, i) {
+    var mk = L.marker([c.lat, c.lng], {
+      icon: L.divIcon({ className: '', html: '<div class="wmark">' + (i + 1) + '</div>', iconSize: [26, 26], iconAnchor: [13, 13] }),
+      zIndexOffset: 1000
+    }).bindPopup('<b>候補 ' + (i + 1) + '</b><br>平均時給（提示） ' + yen(c.rate) + '<br>該当 ' + c.n + '件').addTo(wlayer);
+    wMarkers.push(mk);
+  });
+  if (W.pos) {
+    L.circleMarker([W.pos.lat, W.pos.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#1f5fa8', fillOpacity: 1 })
+      .bindPopup('現在地').addTo(wlayer);
+  }
+}
+
+function focusWait(i) {
+  var c = wRank[i];
+  if (!c || !map) return;
+  map.setView([c.lat, c.lng], 15);
+  if (wMarkers[i]) wMarkers[i].openPopup();
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function useLocation() {
+  var btn = $('locBtn');
+  if (!navigator.geolocation) { $('waitNote').textContent = 'この端末では現在地を取得できません。'; return; }
+  btn.disabled = true;
+  btn.textContent = '取得中…';
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    W.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    btn.disabled = false;
+    btn.textContent = '現在地を更新';
+    renderWait();
+  }, function () {
+    btn.disabled = false;
+    btn.textContent = '現在地を使う';
+    $('waitNote').textContent = '現在地を取得できませんでした。Safariの設定で、このページの位置情報を許可してください。';
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+}
+
+/* ---------- 店の重なり（半径内の店数・鳴った件数） ---------- */
+
+var CVS = [];
+function coverR() { return F.rad; }
+// 等高線・上位5か所の数え方：店数 / 鳴った件数(のべ) / 店数+件数（円・なしのときは件数）
+function coverMetric(stores, n) { return F.view === 'stores' ? stores : F.view === 'sum' ? stores + n : n; }
+function metricName() { return F.view === 'stores' ? '店数' : F.view === 'sum' ? '店数＋鳴った件数' : '鳴った件数'; }
+function kmLabel(r) { return r < 1 ? r * 1000 + 'm' : r + 'km'; }
+
+function storeAgg(rows) {
+  var m = {};
+  rows.forEach(function (p) {
+    if (p.sLat == null) return;
+    var o = m[p.store] || (m[p.store] = { name: p.store, lat: 0, lng: 0, k: 0, n: 0, rs: 0, rn: 0 });
+    o.lat += p.sLat; o.lng += p.sLng; o.k++; o.n++;
+    if (p.rate != null) { o.rs += p.rate; o.rn++; }
+  });
+  return Object.keys(m).map(function (k) { var o = m[k]; o.lat /= o.k; o.lng /= o.k; return o; });
+}
+
+// 地点から半径R(km)以内の店を数える（full=trueで主な店も返す）
+function coverStats(lat, lng, R, full) {
+  var cx = Math.cos(lat * Math.PI / 180) * 111.32, st = 0, n = 0, rs = 0, rn = 0, top = [];
+  for (var i = 0; i < CVS.length; i++) {
+    var o = CVS[i], dx = (o.lng - lng) * cx, dy = (o.lat - lat) * 110.57;
+    if (dx * dx + dy * dy <= R * R) {
+      st++; n += o.n; rs += o.rs; rn += o.rn;
+      if (full) top.push(o);
+    }
+  }
+  top.sort(function (a, b) { return b.n - a.n; });
+  return { stores: st, n: n, rate: rn ? rs / rn : null, top: top.slice(0, 3) };
+}
+
+function coverHtml(title, c) {
+  if (!c.stores) return '<b>' + title + '</b><br>鳴ったことのある店はありません';
+  return '<b>' + title + '</b><br>店 ' + c.stores + '店 ／ 鳴った ' + c.n + '件（合計 ' + (c.stores + c.n) + '）'
+    + (c.rate != null ? '<br>平均時給（提示） ' + yen(c.rate) : '')
+    + '<br>主な店：' + c.top.map(function (o) { return esc(o.name) + '（' + o.n + '）'; }).join('、');
+}
+
+var CVPICK = [];
+
+/* ---------- デッドゾーン（自分が動いた範囲のうち、鳴った記録が少ない所） ---------- */
+
+var DEADC = [];
+
+function drawDead(R) {
+  if (!dlayer || !window.L) return;
+  dlayer.clearLayers();
+  DEADC = [];
+  var card = $('deadCard');
+  if (F.view !== 'dead') { card.hidden = true; return; }
+  card.hidden = false;
+  $('deadSub').textContent = '半径' + kmLabel(R);
+  var ring = {};
+  filtered().forEach(function (p) {
+    if (p.rLat == null) return;
+    var k = Math.round(p.rLat * 1000) + ',' + Math.round(p.rLng * 1000);
+    ring[k] = [p.rLat, p.rLng];
+  });
+  var pts = Object.keys(ring).map(function (k) { return ring[k]; });
+  if (!pts.length || !CVS.length) {
+    $('deadNote').textContent = '自分の位置の記録がないため、動いた範囲を決められません。';
+    $('deadList').innerHTML = ''; return;
+  }
+  var minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  pts.forEach(function (q) {
+    minLat = Math.min(minLat, q[0]); maxLat = Math.max(maxLat, q[0]);
+    minLng = Math.min(minLng, q[1]); maxLng = Math.max(maxLng, q[1]);
+  });
+  var step = Math.max(0.3, R / 3);
+  var dLat = step / 110.57, dLng = step / (111.32 * Math.cos(35.7 * Math.PI / 180));
+  minLat -= R / 110.57; maxLat += R / 110.57; minLng -= R / 95; maxLng += R / 95;
+  var nx = Math.ceil((maxLng - minLng) / dLng), ny = Math.ceil((maxLat - minLat) / dLat), i, j;
+  var val = [], vals = [];
+  for (j = 0; j < ny; j++) {
+    val.push([]);
+    for (i = 0; i < nx; i++) {
+      var la = minLat + (j + 0.5) * dLat, lo = minLng + (i + 0.5) * dLng, cx = Math.cos(la * Math.PI / 180) * 111.32;
+      var inside = pts.some(function (q) { var dx = (q[1] - lo) * cx, dy = (q[0] - la) * 110.57; return dx * dx + dy * dy <= R * R; });
+      if (!inside) { val[j].push(null); continue; }
+      var n = coverStats(la, lo, R, false).n;
+      val[j].push(n); vals.push(n);
+    }
+  }
+  vals.sort(function (a, b) { return a - b; });
+  var med = vals.length ? vals[Math.floor(vals.length / 2)] : 0;
+  var T = Math.floor(med * 0.2);    // 中央値の2割以下を「少ない」とする
+  var flag = [];
+  for (j = 0; j < ny; j++) { flag.push([]); for (i = 0; i < nx; i++) { var v = val[j][i]; flag[j].push(v == null ? 0 : v === 0 ? 2 : v <= T ? 1 : 0); } }
+  for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+    if (!flag[j][i]) continue;
+    L.rectangle([[minLat + j * dLat, minLng + i * dLng], [minLat + (j + 1) * dLat, minLng + (i + 1) * dLng]],
+      { pane: 'circles', interactive: false, stroke: false, fillColor: flag[j][i] === 2 ? '#333' : '#888', fillOpacity: flag[j][i] === 2 ? 0.5 : 0.35 }).addTo(dlayer);
+  }
+  // つながった範囲ごとにまとめて、広い順に並べる
+  var seen = [], comps = [];
+  for (j = 0; j < ny; j++) { seen.push([]); for (i = 0; i < nx; i++) seen[j].push(false); }
+  for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+    if (!flag[j][i] || seen[j][i]) continue;
+    var st = [[j, i]], cells = [];
+    seen[j][i] = true;
+    while (st.length) {
+      var c = st.pop(); cells.push(c);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var a = c[0] + d[0], b = c[1] + d[1];
+        if (a >= 0 && b >= 0 && a < ny && b < nx && flag[a][b] && !seen[a][b]) { seen[a][b] = true; st.push([a, b]); }
+      });
+    }
+    if (cells.length < 3) continue;
+    var sj = 0, si = 0, sn = 0, zero = 0, bj0 = 1e9, bj1 = -1, bi0 = 1e9, bi1 = -1;
+    cells.forEach(function (c) {
+      sj += c[0]; si += c[1]; sn += val[c[0]][c[1]]; if (flag[c[0]][c[1]] === 2) zero++;
+      bj0 = Math.min(bj0, c[0]); bj1 = Math.max(bj1, c[0]); bi0 = Math.min(bi0, c[1]); bi1 = Math.max(bi1, c[1]);
+    });
+    comps.push({ area: cells.length * step * step, avg: sn / cells.length, zero: zero, k: cells.length,
+      lat: minLat + (sj / cells.length + 0.5) * dLat, lng: minLng + (si / cells.length + 0.5) * dLng,
+      b: [[minLat + bj0 * dLat, minLng + bi0 * dLng], [minLat + (bj1 + 1) * dLat, minLng + (bi1 + 1) * dLng]] });
+  }
+  comps.sort(function (a, b) { return b.area - a.area; });
+  DEADC = comps.slice(0, 5);
+  $('deadNote').innerHTML = '<span style="color:#333;font-weight:700">■</span> 半径内の鳴った件数が0件' + (T > 0 ? '　<span style="color:#888;font-weight:700">■</span> ' + T + '件以下（中央値 ' + med + '件の2割）' : '（中央値が' + med + '件のため、0件だけを表示）') + '<br>'
+    + '自分の位置の記録がある範囲だけが対象です。オフラインで動いていなかった場所も「少ない」と見えることがあります。';
+  var html = '';
+  DEADC.forEach(function (d, k) {
+    html += '<div class="item"><div class="wnum" style="background:#555">' + (k + 1) + '</div><div class="wbody">'
+      + '<b>約' + d.area.toFixed(1) + 'km²</b>（0件の部分 約' + (d.zero * step * step).toFixed(1) + 'km²）<br>'
+      + 'この範囲の平均 ' + d.avg.toFixed(1) + '件'
+      + '<div class="acts"><button type="button" data-i="' + k + '">地図で見る</button></div></div></div>';
+  });
+  $('deadList').innerHTML = html || '<div class="empty">まとまった範囲はありません。</div>';
+  Array.prototype.forEach.call($('deadList').querySelectorAll('button[data-i]'), function (b) {
+    b.onclick = function () {
+      var d = DEADC[+b.getAttribute('data-i')];
+      tlayer.clearLayers();
+      L.rectangle(d.b, { color: '#d9822b', weight: 2, dashArray: '6 4', fill: false, interactive: false }).addTo(tlayer);
+      map.fitBounds(d.b, { padding: [30, 30] });
+      $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  });
+}
+
+// 半径R内の店数（または鳴った件数）を格子で計算し、等高線(marching squares)で描く
+var CT_CASES = { 1: [['L', 'B']], 2: [['B', 'R']], 3: [['L', 'R']], 4: [['T', 'R']], 5: [['T', 'L'], ['B', 'R']], 6: [['T', 'B']], 7: [['T', 'L']],
+  8: [['T', 'L']], 9: [['T', 'B']], 10: [['T', 'R'], ['L', 'B']], 11: [['T', 'R']], 12: [['L', 'R']], 13: [['B', 'R']], 14: [['L', 'B']] };
+
+function drawContours(R) {
+  if (!ctlayer || !window.L) return;
+  ctlayer.clearLayers();
+  var note = $('cntNote');
+  if (['stores', 'n', 'sum'].indexOf(F.view) < 0 || !CVS.length) { note.innerHTML = ''; return; }
+  var minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  CVS.forEach(function (o) {
+    minLat = Math.min(minLat, o.lat); maxLat = Math.max(maxLat, o.lat);
+    minLng = Math.min(minLng, o.lng); maxLng = Math.max(maxLng, o.lng);
+  });
+  var step = Math.max(0.2, R / 5);
+  var dLat = step / 110.57, dLng = step / (111.32 * Math.cos(35.7 * Math.PI / 180));
+  minLat -= R / 110.57; maxLat += R / 110.57; minLng -= R / 95; maxLng += R / 95;
+  var nx = Math.ceil((maxLng - minLng) / dLng) + 1, ny = Math.ceil((maxLat - minLat) / dLat) + 1;
+  var g = [], mx = 0, i, j;
+  for (j = 0; j < ny; j++) {
+    var row = [];
+    for (i = 0; i < nx; i++) {
+      var c = coverStats(minLat + j * dLat, minLng + i * dLng, R, false);
+      var v = coverMetric(c.stores, c.n);
+      row.push(v); if (v > mx) mx = v;
+    }
+    g.push(row);
+  }
+  if (mx < 2) { note.textContent = '線を引けるほどの重なりがありません。'; return; }
+  var nl = Math.min(6, mx), levels = [];
+  for (var k = 1; k <= nl; k++) {
+    var lv = Math.max(1, Math.round(mx * k / (nl + 1)));
+    if (levels.indexOf(lv) < 0) levels.push(lv);
+  }
+  var legend = [];
+  levels.forEach(function (lv, li) {
+    var col = 'hsl(' + (128 - (li / Math.max(1, levels.length - 1)) * 120) + ',70%,40%)';
+    var segs = [];
+    for (j = 0; j < ny - 1; j++) {
+      for (i = 0; i < nx - 1; i++) {
+        var tl = g[j][i], tr = g[j][i + 1], br = g[j + 1][i + 1], bl = g[j + 1][i];
+        var idx = (tl >= lv ? 8 : 0) | (tr >= lv ? 4 : 0) | (br >= lv ? 2 : 0) | (bl >= lv ? 1 : 0);
+        var cs = CT_CASES[idx];
+        if (!cs) continue;
+        var lat0 = minLat + j * dLat, lng0 = minLng + i * dLng;
+        var pt = {
+          T: [lat0, lng0 + dLng * ((lv - tl) / ((tr - tl) || 1))],
+          R: [lat0 + dLat * ((lv - tr) / ((br - tr) || 1)), lng0 + dLng],
+          B: [lat0 + dLat, lng0 + dLng * ((lv - bl) / ((br - bl) || 1))],
+          L: [lat0 + dLat * ((lv - tl) / ((bl - tl) || 1)), lng0]
+        };
+        cs.forEach(function (e) { segs.push([pt[e[0]], pt[e[1]]]); });
+      }
+    }
+    if (!segs.length) return;
+    L.polyline(segs, { pane: 'circles', interactive: false, color: col, weight: 2, opacity: 0.9 }).addTo(ctlayer);
+    var every = Math.max(1, Math.floor(segs.length / 3));
+    for (var q = Math.floor(every / 2); q < segs.length; q += every) {
+      var s0 = segs[q], mid = [(s0[0][0] + s0[1][0]) / 2, (s0[0][1] + s0[1][1]) / 2];
+      L.marker(mid, { interactive: false, keyboard: false, icon: L.divIcon({ className: '',
+        html: '<div class="clab" style="color:' + col + ';border-color:' + col + '">' + lv + '</div>', iconSize: [22, 14], iconAnchor: [11, 7] }) }).addTo(ctlayer);
+    }
+    legend.push('<span style="color:' + col + ';font-weight:700">━ ' + lv + '</span>');
+  });
+  note.innerHTML = '線の数字＝半径' + kmLabel(R) + '以内の' + metricName() + '<br>' + legend.join('　');
+}
+
+function renderCover() {
+  var R = coverR();
+  CVS = storeAgg(filtered());
+  if (cvlayer) cvlayer.clearLayers();
+  if (tlayer) tlayer.clearLayers();
+  $('coverSub').textContent = '半径' + kmLabel(R) + '・' + metricName() + '順';
+  drawContours(R);
+  drawDead(R);
+  CVPICK = [];
+  if (!CVS.length) { $('coverList').innerHTML = '<div class="empty">店の位置のある記録がありません。</div>'; return; }
+
+  var minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  CVS.forEach(function (o) {
+    minLat = Math.min(minLat, o.lat); maxLat = Math.max(maxLat, o.lat);
+    minLng = Math.min(minLng, o.lng); maxLng = Math.max(maxLng, o.lng);
+  });
+  var step = Math.max(0.15, R / 4);
+  var dLat = step / 110.57, dLng = step / (111.32 * Math.cos(35.7 * Math.PI / 180));
+  var cands = [];
+  for (var la = minLat; la <= maxLat + dLat; la += dLat) {
+    for (var lo = minLng; lo <= maxLng + dLng; lo += dLng) {
+      var c = coverStats(la, lo, R, false);
+      if (c.n > 0) cands.push({ lat: la, lng: lo, n: c.n, st: c.stores });
+    }
+  }
+  cands.sort(function (a, b) { return coverMetric(b.st, b.n) - coverMetric(a.st, a.n) || b.n - a.n; });
+  cands.forEach(function (d) {   // 半径の1.5倍より近い候補は同じ場所とみなして飛ばす
+    if (CVPICK.length >= 5) return;
+    var ok = CVPICK.every(function (q) {
+      var dx = (d.lng - q.lng) * Math.cos(d.lat * Math.PI / 180) * 111.32, dy = (d.lat - q.lat) * 110.57;
+      return Math.sqrt(dx * dx + dy * dy) >= R * 1.5;
+    });
+    if (ok) CVPICK.push({ lat: d.lat, lng: d.lng });
+  });
+
+  var html = '';
+  CVPICK.forEach(function (q, i) {
+    q.c = coverStats(q.lat, q.lng, R, true);
+    var L_ = String.fromCharCode(65 + i);
+    html += '<div class="item"><div class="wnum" style="background:var(--warn);border-radius:7px">' + L_ + '</div><div class="wbody">'
+      + '<b>' + q.c.n + '件・' + q.c.stores + '店</b>（合計 ' + (q.c.n + q.c.stores) + '）<br>'
+      + (q.c.rate != null ? '平均時給（提示） ' + yen(q.c.rate) + '<br>' : '')
+      + '主な店：' + q.c.top.map(function (o) { return esc(o.name) + '（' + o.n + '）'; }).join('、')
+      + '<div class="acts"><button type="button" data-i="' + i + '">地図で見る</button></div></div></div>';
+    if (cvlayer && window.L) {
+      L.marker([q.lat, q.lng], { icon: L.divIcon({ className: '', html: '<div class="cmark">' + L_ + '</div>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 900 })
+        .bindPopup(coverHtml('候補' + L_ + '：半径' + kmLabel(R), q.c)).addTo(cvlayer);
+    }
+  });
+  $('coverList').innerHTML = html;
+  Array.prototype.forEach.call($('coverList').querySelectorAll('button[data-i]'), function (b) {
+    b.onclick = function () { focusCover(+b.getAttribute('data-i')); };
+  });
+}
+
+function focusCover(i) {
+  var q = CVPICK[i];
+  if (!q || !map) return;
+  var R = coverR();
+  tlayer.clearLayers();
+  L.circle([q.lat, q.lng], { radius: R * 1000, color: '#d9822b', weight: 2, fillColor: '#d9822b', fillOpacity: 0.05, interactive: false }).addTo(tlayer);
+  map.fitBounds(L.latLng(q.lat, q.lng).toBounds(R * 2600));
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------- 店名のゆれをまとめる ---------- */
+
+// 英語表記や先頭の記号、空白を取った「日本語の店名」にする
+function cleanStore(s) {
+  s = String(s || '').replace(/^[^A-Za-z0-9ぁ-んァ-ヶ一-龠ー]+/, '');
+  var m = s.match(/^(.*?店)\s*[A-Za-z]/);   // 「…店」の後ろに続く英語表記だけを落とす
+  return (m ? m[1] : s).replace(/[\s\u3000•°]+/g, '');
+}
+
+function lev(a, b) {
+  var m = a.length, n = b.length, d = [], i, j;
+  for (j = 0; j <= n; j++) d.push(j);
+  for (i = 1; i <= m; i++) {
+    var prev = d[0]; d[0] = i;
+    for (j = 1; j <= n; j++) {
+      var t = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = t;
+    }
+  }
+  return d[n];
+}
+
+// 同じ店とみなす条件：①きれいにした名前が同じ ②名前が近く(2字以内)て、店の座標が150m以内
+// ④座標が30m以内で、名前の先頭4字が同じ
+// ③座標が無い場合は、12字以上で1字違いのときだけ（北口／南口のような別店を混ぜないため）
+function mergeStores() {
+  var info = {};
+  ALL.forEach(function (p) {
+    p.rawStore = p.store;
+    var k = cleanStore(p.store) || p.store;
+    var o = info[k] || (info[k] = { n: 0, lat: null, lng: null });
+    o.n++;
+    if (o.lat == null && p.sLat != null) { o.lat = p.sLat; o.lng = p.sLng; }
+  });
+  var keys = Object.keys(info).sort(function (a, b) { return info[b].n - info[a].n; });
+  var reps = [], to = {};
+  keys.forEach(function (k) {
+    var a = info[k], hit = null;
+    for (var i = 0; i < reps.length && !hit; i++) {
+      var r = reps[i], b = info[r], dl = lev(k, r);
+      if (a.lat != null && b.lat != null && hav(a.lat, a.lng, b.lat, b.lng) <= 0.03 && k.slice(0, 4) === r.slice(0, 4)) { hit = r; continue; }
+      if (dl > 2 || Math.abs(k.length - r.length) > 2) continue;
+      if (a.lat != null && b.lat != null) { if (hav(a.lat, a.lng, b.lat, b.lng) <= 0.15) hit = r; }
+      else if (dl <= 1 && Math.min(k.length, r.length) >= 12) hit = r;
+    }
+    if (hit) { to[k] = hit; if (info[hit].lat == null && a.lat != null) { info[hit].lat = a.lat; info[hit].lng = a.lng; } }
+    else { reps.push(k); to[k] = k; }
+  });
+  var shown = function (k) {   // 表示は、末尾に残った英語表記を落とす
+    var t = k.replace(/[A-Za-z][A-Za-z0-9'’&.\-]*$/, '');
+    return t.length >= 3 ? t : k;
+  };
+  ALL.forEach(function (p) { p.store = shown(to[cleanStore(p.rawStore) || p.rawStore]); });
+}
+
+/* ---------- 店ごとの鳴った距離 ---------- */
+
+var D = { store: '*', sort: 'n' };
+
+function renderDist() {
+  var rows = ALL.filter(function (p) { return passBase(p) && p.rLat != null && p.sLat != null; });
+  var cnt = {};
+  rows.forEach(function (p) { cnt[p.store] = (cnt[p.store] || 0) + 1; });
+  var names = Object.keys(cnt).filter(function (k) { return cnt[k] >= 3; })
+    .sort(function (a, b) { return cnt[b] - cnt[a]; });
+  var sel = $('distSel');
+  var h = '<option value="*">全部の店（' + rows.length + '件）</option>';
+  names.forEach(function (k) { h += '<option value="' + esc(k) + '">' + esc(k) + '（' + cnt[k] + '件）</option>'; });
+  sel.innerHTML = h;
+  if (D.store !== '*' && !cnt[D.store]) D.store = '*';
+  sel.value = D.store;
+  sel.onchange = function () { D.store = sel.value; renderDist(); };
+
+  // 全店の比較表（鳴った位置→店の距離。件数が3件以上の店）
+  var by = {};
+  rows.forEach(function (p) { (by[p.store] = by[p.store] || []).push(hav(p.rLat, p.rLng, p.sLat, p.sLng)); });
+  var tbl = names.map(function (k) {
+    var a = by[k];
+    return { k: k, n: a.length, med: pct(a, 0.5), q1: pct(a, 0.25), q3: pct(a, 0.75), max: pct(a, 1) };
+  });
+  tbl.sort(function (a, b) {
+    return D.sort === 'near' ? a.med - b.med : D.sort === 'far' ? b.med - a.med : b.n - a.n;
+  });
+  seg($('distSortSeg'), [['n', '件数順'], ['near', '近い順'], ['far', '遠い順']], D.sort, function (v) { D.sort = v; renderDist(); });
+  var lh = '';
+  tbl.forEach(function (t, i) {
+    lh += '<div class="drow' + (t.k === D.store ? ' on' : '') + '" data-i="' + i + '"><b>' + esc(t.k) + '</b>　' + t.n + '件<br>'
+      + '中央値 ' + t.med.toFixed(2) + 'km ／ 25〜75% ' + t.q1.toFixed(2) + '〜' + t.q3.toFixed(2) + 'km ／ 最大 ' + t.max.toFixed(2) + 'km</div>';
+  });
+  $('distList').innerHTML = lh || '<div class="empty">3件以上ある店がまだありません。</div>';
+  Array.prototype.forEach.call($('distList').querySelectorAll('.drow'), function (el) {
+    el.onclick = function () { D.store = tbl[+el.getAttribute('data-i')].k; renderDist(); $('distSel').scrollIntoView({ block: 'center' }); };
+  });
+
+  var d = rows.filter(function (p) { return D.store === '*' || p.store === D.store; })
+    .map(function (p) { return hav(p.rLat, p.rLng, p.sLat, p.sLng); });
+  if (d.length < 3) { $('distOut').innerHTML = '<div class="empty">位置のある記録がまだ足りません。</div>'; return; }
+  var step = 0.5, nb = Math.min(12, Math.ceil(pct(d, 0.95) / step) + 1), bins = [];
+  for (var i = 0; i < nb; i++) bins.push(0);
+  d.forEach(function (x) { bins[Math.min(nb - 1, Math.floor(x / step))]++; });
+  var mx = Math.max.apply(null, bins), out = '';
+  bins.forEach(function (c, i) {
+    var lab = (i * step).toFixed(1) + (i === nb - 1 ? 'km〜' : '〜' + ((i + 1) * step).toFixed(1));
+    out += '<div class="hbar"><b>' + lab + '</b><i style="width:' + Math.round(c / mx * 62) + '%"></i>' + c + '</div>';
+  });
+  out += '<div class="note">' + d.length + '件 ／ 中央値 ' + pct(d, 0.5).toFixed(2) + 'km ／ 25〜75% '
+    + pct(d, 0.25).toFixed(2) + '〜' + pct(d, 0.75).toFixed(2) + 'km ／ 最大 ' + pct(d, 1).toFixed(2) + 'km</div>';
+  $('distOut').innerHTML = out;
+}
+
+/* ---------- 配達完了から次のリクエストまで ---------- */
+
+var N = { area: '', when: 'now' };
+var SAMPLES = [];
+
+function tsMin(ts) {
+  return Date.UTC(+ts.slice(0, 4), +ts.slice(5, 7) - 1, +ts.slice(8, 10), +ts.slice(11, 13), +ts.slice(14, 16)) / 60000;
+}
+
+// 住所から「市+町」を取り出す（例：立川市錦町）
+function areaOf(a) {
+  a = String(a || '').replace(/\s/g, '');
+  var m = a.match(/^(?:東京都)?(.*?[市区町村])(.*)$/);
+  if (!m) return null;
+  return { city: m[1], key: m[1] + m[2].replace(/[0-9０-９一二三四五六七八九十].*$/, '') };
+}
+
+function computeGaps() {
+  ALL.sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
+  SAMPLES = [];
+  for (var i = 0; i < ALL.length - 1; i++) {
+    var p = ALL[i], q = ALL[i + 1], ar = areaOf(p.addr);
+    if (!ar) continue;
+    // 完了時刻が記録されていれば それ、なければ「受信時刻＋提示分」で推定
+    var dm = p.done ? tsMin(p.done) : (p.min ? tsMin(p.ts) + p.min : null);
+    if (dm == null) continue;
+    var gap = tsMin(q.ts) - dm;
+    if (gap > 90) continue;               // 長い空きは休憩（オフライン）とみなして除く
+    if (gap < 0) gap = 0;                 // 配達中に次が来た（追加・ダブル）
+    var dt = new Date(dm * 60000);        // 日本時間の壁時計をUTCとして持っている
+    SAMPLES.push({ p: p, city: ar.city, key: ar.key, gap: gap, est: !p.done,
+      dow: (dt.getUTCDay() + 6) % 7, hour: dt.getUTCHours() });
+  }
+}
+
+function nextStats(key, city, tg) {
+  var tries = [['町', function (s) { return s.key === key; }], ['市', function (s) { return s.city === city; }], ['全体', function () { return true; }]];
+  for (var t = 0; t < tries.length; t++) {
+    var arr = [], sw = 0;
+    SAMPLES.forEach(function (s) {
+      if (!passBase(s.p) || !tries[t][1](s)) return;
+      var w = slotWeight(s, tg);
+      if (w > 0) { arr.push([s.gap, w]); sw += w; }
+    });
+    if (sw >= 6 || t === tries.length - 1) return { level: tries[t][0], arr: arr, sw: sw };
+  }
+}
+
+function renderNext() {
+  var cnt = {};
+  SAMPLES.forEach(function (s) { if (passBase(s.p)) cnt[s.key] = (cnt[s.key] || 0) + 1; });
+  var keys = Object.keys(cnt).filter(function (k) { return cnt[k] >= 6; }).sort(function (a, b) { return cnt[b] - cnt[a]; });
+  var sel = $('nextSel');
+  var h = '';
+  keys.forEach(function (k) { h += '<option value="' + esc(k) + '">' + esc(k) + '（' + cnt[k] + '件）</option>'; });
+  sel.innerHTML = h;
+  if (!N.area || !cnt[N.area]) N.area = keys[0] || '';
+  sel.value = N.area;
+  sel.onchange = function () { N.area = sel.value; renderNext(); };
+  seg($('nextWhenSeg'), [['now', '今の時間帯'], ['all', '時間を問わず']], N.when, function (v) { N.when = v; renderNext(); });
+  if (!N.area) { $('nextOut').innerHTML = '<div class="empty">記録がまだ足りません。</div>'; return; }
+
+  var ar = areaOf(N.area), tg = N.when === 'now' ? tokyoAt(0) : null;
+  var st = nextStats(N.area, ar ? ar.city : '', tg);
+  if (!st.sw) { $('nextOut').innerHTML = '<div class="empty">この条件の記録がありません。</div>'; return; }
+  var gaps = st.arr.slice().sort(function (a, b) { return a[0] - b[0]; });
+  var within = function (x) {
+    var w = 0; st.arr.forEach(function (g) { if (g[0] <= x) w += g[1]; });
+    return Math.round(w / st.sw * 100);
+  };
+  var half = 0, med = 0;
+  for (var i = 0; i < gaps.length; i++) { half += gaps[i][1]; if (half >= st.sw / 2) { med = gaps[i][0]; break; } }
+  var out = '<div>中央値 <span class="big">' + Math.round(med) + '分</span></div>';
+  [5, 10, 15, 30].forEach(function (x) {
+    var v = within(x);
+    out += '<div class="hbar"><b>' + x + '分以内</b><i style="width:' + Math.round(v * 0.6) + '%"></i>' + v + '%</div>';
+  });
+  out += '<div class="note">根拠：' + (st.level === '町' ? '同じ町' : st.level === '市' ? '同じ市（町の記録が少ないため）' : '全体（記録が少ないため）')
+    + ' ' + gaps.length + '件（時間帯が近いほど重く数えています）</div>';
+  $('nextOut').innerHTML = out;
+}
+
+function renderAll() {
+  renderControls();
+  renderMap();
+  renderTable();
+  renderWait();
+  renderCover();
+  renderDist();
+  renderRingSel();
+  renderNext();
+  renderImport();
+  $('status').textContent = ALL.length + '件';
+}
+
+/* ---------- 店の位置の取り込み（25店ずつ、終わるまで繰り返す） ---------- */
+
+function importStores() {
+  var btn = $('importBtn');
+  btn.disabled = true;
+  var done = 0;
+  (function step() {
+    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'geocodeStores', args: [25] }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r || r.status !== 'ok') {
+          $('importNote').textContent = '取り込みを中断しました: ' + ((r && r.message) || '不明なエラー');
+          btn.disabled = false;
+          return;
+        }
+        done += r.resolved + r.notFound;
+        $('importNote').textContent = '取り込み中… 残り' + r.remaining + '店';
+        if (r.remaining > 0 && (r.resolved + r.notFound) > 0) step();
+        else { btn.disabled = false; loadData(); }
+      })
+      .catch(function () {
+        $('importNote').textContent = '通信エラーで中断しました。もう一度押すと、続きから取り込みます。';
+        btn.disabled = false;
+      });
+  })();
+}
+
+/* ---------- 中央線の帯（南北halfKm）と現在地 ---------- */
+
+var COR = null, corLayer = null;
+var ME = null, holdFit = false, fittedOnce = false;
+
+function corridorKm(lat, lng) {
+  var st = COR.stations, kx = Math.cos(lat * Math.PI / 180) * 111.32, ky = 110.57, best = null;
+  for (var i = 0; i < st.length - 1; i++) {
+    var ax = (st[i][2] - lng) * kx, ay = (st[i][1] - lat) * ky;
+    var bx = (st[i + 1][2] - lng) * kx, by = (st[i + 1][1] - lat) * ky;
+    var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    var t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    var px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py);
+    if (best == null || d < best) best = d;
+  }
+  return best;
+}
+
+function corrHtml(ll) {
+  if (!COR) return '';
+  var km = corridorKm(ll.lat, ll.lng);
+  return '<br>中央線から約' + km.toFixed(1) + 'km（' + (km <= COR.halfKm ? '圏内' : '圏外') + '）';
+}
+
+function drawCorridor() {
+  if (!corLayer || !window.L) return;
+  corLayer.clearLayers();
+  var note = $('corrNote');
+  if (!COR || !F.corr) { note.className = 'note'; note.textContent = COR ? '' : note.textContent; return; }
+  var st = COR.stations, h = COR.halfKm, i;
+  var band = { pane: 'corridor', stroke: false, fillColor: '#e03131', fillOpacity: 1, interactive: false };
+  for (i = 0; i < st.length - 1; i++) {
+    var a = st[i], b = st[i + 1];
+    var kx = Math.cos((a[1] + b[1]) / 2 * Math.PI / 180) * 111.32, ky = 110.57;
+    var dx = (b[2] - a[2]) * kx, dy = (b[1] - a[1]) * ky, len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var oLat = dx / len * h / ky, oLng = -dy / len * h / kx;   // 線に直角に、h km
+    L.polygon([[a[1] + oLat, a[2] + oLng], [b[1] + oLat, b[2] + oLng], [b[1] - oLat, b[2] - oLng], [a[1] - oLat, a[2] - oLng]], band).addTo(corLayer);
+  }
+  st.forEach(function (s) { L.circle([s[1], s[2]], Object.assign({ radius: h * 1000 }, band)).addTo(corLayer); });
+  // 駅ごとの半径 h km の円（輪郭だけ）
+  st.forEach(function (s) { L.circle([s[1], s[2]], { radius: h * 1000, pane: 'circles', color: '#e03131', weight: 1.5, opacity: 0.8, fill: false, interactive: false }).addTo(corLayer); });
+  L.polyline(st.map(function (s) { return [s[1], s[2]]; }), { pane: 'circles', color: '#e03131', weight: 3, opacity: 0.9, interactive: false }).addTo(corLayer);
+  st.forEach(function (s) {
+    L.circleMarker([s[1], s[2]], { pane: 'circles', radius: 4, color: '#fff', weight: 1.5, fillColor: '#e03131', fillOpacity: 1, bubblingMouseEvents: false })
+      .bindPopup('<b>' + esc(s[0]) + '</b>').addTo(corLayer);
+  });
+  note.className = 'note';
+  note.textContent = '駅をつないだ線から南北各' + h + 'km。駅のドットをタップすると駅名が出ます。地図をタップした地点の圏内／圏外も出ます。';
+}
+
+function loadCorridor() {
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'corridor', args: [] }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (!r || r.status !== 'ok') throw new Error('x'); COR = r; drawCorridor(); })
+    .catch(function () {
+      $('corrNote').className = 'note warn';
+      $('corrNote').textContent = '中央線の帯を取得できませんでした。app.jsの更新が反映されているか確認してください（?flush=1）。';
+    });
+}
+
+// 現在地を取って、地図の中心にする。auto=true は起動時（失敗しても何も言わない）
+function centerOnMe(auto) {
+  var btn = $('meBtn');
+  if (!navigator.geolocation) { if (!auto) { $('mapNote').className = 'note warn'; $('mapNote').textContent = 'この端末では現在地を取得できません。'; } return; }
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    btn.disabled = false;
+    ME = [pos.coords.latitude, pos.coords.longitude];
+    W.pos = { lat: ME[0], lng: ME[1] };
+    if (map) { map.setView(ME, 14); if (!fittedOnce) holdFit = true; }   // まだデータ全体への合わせ直しが済んでいなければ、それを1回だけ見送る
+    renderWait();   // 現在地のドットもここで描かれる
+  }, function () {
+    btn.disabled = false;
+    if (!auto) { $('mapNote').className = 'note warn'; $('mapNote').textContent = '現在地を取得できませんでした。Safariの設定で、このページの位置情報を許可してください。'; }
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+}
+
+/* ---------- 起動 ---------- */
+
+$('verbar').textContent = 'map v' + MAP_VERSION;
+$('vbadge').textContent = 'v' + MAP_VERSION;
+
+$('fitBtn').onclick = function () { fitNext = true; renderMap(); };
+$('resetBtn').onclick = function () {
+  F.days = F.days.map(function () { return true; });
+  F.bands = F.bands.map(function () { return true; });
+  fitNext = true;
+  renderAll();
+};
+$('importBtn').onclick = importStores;
+$('locBtn').onclick = useLocation;
+$('meBtn').onclick = function () { centerOnMe(false); };
+
+if (window.L) {
+  map = L.map('map', { zoomControl: true }).setView(HOME, 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+  map.createPane('circles');
+  map.getPane('circles').style.zIndex = 350;
+  map.createPane('corridor');
+  map.getPane('corridor').style.zIndex = 340;
+  map.getPane('corridor').style.opacity = 0.16;   // 重なりが濃くならないよう、面ごとでなくpane全体で薄くする
+  corLayer = L.layerGroup().addTo(map);
+  clayer = L.layerGroup().addTo(map);
+  layer = L.layerGroup().addTo(map);
+  wlayer = L.layerGroup().addTo(map);
+  dlayer = L.layerGroup().addTo(map);
+  ctlayer = L.layerGroup().addTo(map);
+  cvlayer = L.layerGroup().addTo(map);
+  tlayer = L.layerGroup().addTo(map);
+  rlayer = L.layerGroup().addTo(map);
+  map.on('click', function (e) {
+    var R = coverR(), c = coverStats(e.latlng.lat, e.latlng.lng, R, true);
+    tlayer.clearLayers();
+    L.circle(e.latlng, { radius: R * 1000, color: '#d9822b', weight: 2, fillColor: '#d9822b', fillOpacity: 0.05, interactive: false }).addTo(tlayer);
+    L.popup().setLatLng(e.latlng).setContent(coverHtml('この地点から半径' + kmLabel(R), c) + corrHtml(e.latlng)).openOn(map);
+  });
+} else {
+  $('map').innerHTML = '<div class="empty">地図の部品を読み込めませんでした。電波状況を確認して、開き直してください。</div>';
+}
+
+renderControls();
+loadCorridor();
+centerOnMe(true);
+loadData();
+</script>
+
+<style>
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;
+  background:var(--background);border-top:1.5px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom,0px);}
+.tabbar a{flex:1;min-height:56px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:700;color:var(--muted-foreground);text-decoration:none;
+  -webkit-tap-highlight-color:transparent;}
+.tabbar a.active{color:var(--primary);box-shadow:inset 0 3px 0 var(--primary);}
+body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px));}
+</style>
+<nav class="tabbar"><a href="address.html">住所入力</a><a href="ui-v2.html">配達情報</a><a href="map-v2.html" class="active">マップ</a></nav>
+</body>
+</html>
