@@ -146,11 +146,12 @@
   /* 住所欄：現在の入力状態を常時表示。確定済み要素はタップでそのステップに戻れる */
   .display{
     background:var(--card); border:1.5px solid var(--border); border-radius:var(--radius-lg);
-    min-height:72px; padding:var(--size-2);
-    display:flex; align-items:center; gap:var(--size-2);
+    /* 番地ピルが2行目に折り返しても下のキーパッドが動かないよう、最初から2行分の高さを確保 */
+    min-height:calc(var(--touch-md) * 2 + var(--size-2) * 3 + 3px); padding:var(--size-2);
+    display:flex; align-items:flex-start; gap:var(--size-2);
     --seg-font:27px;
   }
-  .segs{flex:1; min-width:0; display:flex; align-items:center; gap:var(--size-2); flex-wrap:wrap;}
+  .segs{flex:1; min-width:0; display:flex; align-items:flex-start; align-content:flex-start; gap:var(--size-2); flex-wrap:wrap;}
   .seg{
     min-height:var(--touch-md); padding:6px 12px; border-radius:var(--radius-md);
     border:1.5px dashed var(--border); background:transparent; color:var(--faint);
@@ -360,7 +361,7 @@
 
   @media (max-height:640px){
     .app{gap:6px; padding-top:var(--size-2);}
-    .display{min-height:64px;}
+    .display{min-height:calc(var(--touch-sm) * 2 + var(--size-2) * 3 + 3px);}
     .seg{min-height:var(--touch-sm);}
     .toolbar{min-height:46px;}
     .step-item{min-height:38px;}
