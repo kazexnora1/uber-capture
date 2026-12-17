@@ -9,7 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="住所入力" />
-<link rel="icon" href="data:," />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="address-icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="address-icon.svg" />
 <title>住所入力補助</title>
 <style>
   /* ============================================================
@@ -1248,5 +1250,13 @@
 .app{height:calc(100dvh - 56px - env(safe-area-inset-bottom,0px));}
 </style>
 <nav class="tabbar"><a href="address.html" class="active">住所入力</a><a href="ui.html">配達情報</a><a href="map.html">マップ</a></nav>
+<script>
+  // ホーム画面アプリ化: 再読み込み時もキャッシュから即表示する
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+</script>
 </body>
 </html>
