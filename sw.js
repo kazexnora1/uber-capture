@@ -1,7 +1,7 @@
 // 住所入力補助のオフラインキャッシュ。
 // iOSがタブを破棄して再読み込みしても、キャッシュから即座に表示する。
 // 対象は住所入力ページとその付属ファイルだけ（ui.html / map.html には干渉しない）。
-const CACHE = "address-v2";
+const CACHE = "address-v3";
 const ASSETS = ["address.html", "manifest.webmanifest", "address-icon.svg"];
 
 self.addEventListener("install", (event) => {
