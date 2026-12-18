@@ -590,7 +590,7 @@
     if (el.copyBtn.classList.contains("done")) return;
     if (ready){
       el.copyBtn.disabled = false;
-      el.copyBtn.textContent = "コピーのみ：" + address();
+      el.copyBtn.textContent = "コピー：" + address();
     } else {
       el.copyBtn.disabled = true;
       el.copyBtn.textContent =
@@ -865,7 +865,12 @@
       }
 
       if (!drag.mode) {
-        if (drag.dy < -8) {
+        if (panel && Math.abs(drag.dy) > 10) {
+          // ドラッグ廃止（2026-12-18）: 縦移動はスクロール、確定はタップのみ
+          drag.mode = "scroll";
+          drag.scrollStartY = drag.startY;
+          drag.startScrollTop = panel.scrollTop;
+        } else if (drag.dy < -8) {
           drag.mode = "drag";
           btn.classList.add("dragging");
           if (panel) panel.classList.add("has-drag");
@@ -1258,5 +1263,32 @@
     });
   }
 </script>
+
+<style>
+/* 左手親指ゾーン（2026-12-18実装）: 操作要素を左下に寄せ、右上は表示専用。
+   ドラッグ投げ込みは廃止し、タップ確定＋縦スクロールのみ。 */
+.app{max-width:none; padding-left:10px; padding-right:10px;}
+.display,.toolbar,.history{width:min(82vw,360px);}
+.stage{display:flex; flex-direction:column; justify-content:flex-end;}
+.panel{position:absolute; inset:auto auto 0 0; width:min(82vw,360px); height:100%;
+  display:flex; flex-direction:column; justify-content:flex-end;}
+.panel-city,.panel-town{overflow-y:auto; justify-content:flex-start; -webkit-overflow-scrolling:touch;}
+.panel-pad{justify-content:flex-end;}
+.city-grid{margin:0; height:auto; grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:none; grid-auto-rows:56px;}
+.town-grid,.town-grid.cols-3,.town-grid.cols-4,.town-grid.cols-5{grid-template-columns:repeat(2,minmax(0,1fr));}
+.town-grid.stretch{flex:none; grid-auto-rows:64px; overflow:visible; max-height:none;}
+.town-grid .pill{font-size:21px;}
+.pill{touch-action:pan-y; cursor:pointer;}
+.pad{margin:0; width:100%; height:auto; grid-auto-rows:72px;}
+.btn{width:min(82vw,360px); align-self:flex-start;}
+.hint{display:none;}
+.history{display:none;}
+.copy-btn{min-height:72px; font-size:22px; font-weight:800;}
+.copy-btn:not(:disabled){background:var(--primary); border-color:transparent; color:var(--primary-foreground);}
+.open-btn{min-height:48px; font-size:15px; font-weight:700;
+  background:transparent; border-color:transparent; color:var(--muted-foreground);}
+.open-btn.disabled{background:transparent; color:var(--faint);}
+</style>
 </body>
 </html>
