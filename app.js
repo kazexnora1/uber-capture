@@ -156,7 +156,7 @@
         if (res.ok && !duplicate) {
           this.saveLast(p);
           var entry = this.appendHistory(p, img, geo);
-          if (entry) this.appendSheet(entry);
+          if (entry) { this.appendSheet(entry); res.id = entry.id || entry.imageId || ''; }
         }
       } finally {
         if (gotLock) {
@@ -1828,6 +1828,34 @@
       if (got) {
         try { lock.releaseLock(); } catch (releaseErr) { /* 無視 */ }
       }
+    }
+  },
+
+
+  /**
+   * 受諾/見送りラベルを付ける（2026-12-19）。
+   * キャプチャ30秒後のダイアログ回答を履歴の decision に保存する。
+   */
+  api_setDecision: function (id, decision) {
+    if (!id) return { status: 'error', message: 'idがありません' };
+    var d = ['受けた', '蹴った', 'レーダー負け'].indexOf(decision) >= 0 ? decision : '';
+    var lock = LockService.getScriptLock();
+    var got = false;
+    try { lock.waitLock(10000); got = true; } catch (lockErr) {}
+    try {
+      var history = this.readJson(this.HISTORY_FILE, []);
+      var hit = null;
+      for (var i = 0; i < history.length; i++) {
+        if (history[i].id === id || history[i].imageId === id) { hit = history[i]; break; }
+      }
+      if (!hit) return { status: 'notfound' };
+      hit.decision = d;
+      hit.decisionAt = new Date().toISOString();
+      this.writeJson(this.HISTORY_FILE, history);
+      CacheService.getScriptCache().remove('data');
+      return { status: 'ok', decision: d };
+    } finally {
+      if (got) { try { lock.releaseLock(); } catch (releaseErr) {} }
     }
   },
 
