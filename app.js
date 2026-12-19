@@ -160,6 +160,11 @@
         }
 
         if (duplicate) {
+          // 重複でも直前の記録idを応答に入れる（受諾ダイアログの紐付け用）
+          try {
+            var hist0 = this.readJson(this.HISTORY_FILE, []);
+            if (hist0.length) res.id = hist0[0].id || hist0[0].imageId || '';
+          } catch (dupErr) {}
           // 二重送信の2回目だけに位置が入っていることがある。先に保存した記録に位置が無ければ、ここで補う
           var filled = geo ? this.backfillGeoToLast_(geo) : false;
           this.appendNote('重複キャプチャをスキップ: ' + (p.store || '') + ' [' + geoDiag + ']' + (filled ? ' → 前の記録に位置を補完' : ''));
