@@ -93,15 +93,21 @@
     // 受諾/見送りダイアログ（ショートカット）: {decision, id} 形式も受ける
     if (payload.decision) {
       var did = String(payload.id || '');
-      // idにキャプチャ応答全体（Base64またはJSON）が入っていたら id フィールドを取り出す
-      try {
+      // idにキャプチャ応答全体（Base64またはJSON）が入っていたら id を取り出す
+      if (!/^\d{8}_\d{6}$/.test(did)) {
         var dec = did;
-        if (dec.charAt(0) !== '{') dec = Utilities.newBlob(Utilities.base64Decode(dec)).getDataAsString('UTF-8');
-        var obj = JSON.parse(dec);
-        if (obj && obj.id) did = String(obj.id);
-        else { try { this.appendNote('decision idなし keys=' + (obj ? Object.keys(obj).join(',') : 'null')); } catch (kErr) {} }
-      } catch (idErr) { try { this.appendNote('decision id解析失敗: ' + String(idErr).slice(0, 120)); } catch (kErr2) {} }
+        try { if (dec.charAt(0) !== '{') dec = Utilities.newBlob(Utilities.base64Decode(dec.replace(/\s/g, ''))).getDataAsString('UTF-8'); } catch (bErr) {}
+        var m = dec.match(/"id"\s*:\s*"([^"]+)"/);
+        if (m) did = m[1];
+      }
       var dres = this.api_setDecision(did, payload.decision);
+      if (dres.status === 'notfound') {
+        // 取り出せなければ直近の記録に付ける（回答はキャプチャ直後に来る前提）
+        try {
+          var hist1 = this.readJson(this.HISTORY_FILE, []);
+          if (hist1.length) { did = hist1[0].id || hist1[0].imageId || did; dres = this.api_setDecision(did, payload.decision); }
+        } catch (fErr) {}
+      }
       try { this.appendNote('decision受信: ' + payload.decision + ' id=' + did.slice(0, 40) + ' 結果=' + dres.status); } catch (nErr) {}
       return this.jsonOut(dres);
     }
