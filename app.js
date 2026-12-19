@@ -90,6 +90,19 @@
       return this.out({ view: 'エラー: リクエストを解析できませんでした', store: '', address: '', speak: 'エラーが発生しました', ok: false });
     }
 
+    // 受諾/見送りダイアログ（ショートカット）: {decision, id} 形式も受ける
+    if (payload.decision) {
+      var did = String(payload.id || '');
+      // idにキャプチャ応答全体（Base64またはJSON）が入っていたら id フィールドを取り出す
+      try {
+        var dec = did;
+        if (dec.charAt(0) !== '{') dec = Utilities.newBlob(Utilities.base64Decode(dec)).getDataAsString('UTF-8');
+        var obj = JSON.parse(dec);
+        if (obj && obj.id) did = String(obj.id);
+      } catch (idErr) {}
+      return this.jsonOut(this.api_setDecision(did, payload.decision));
+    }
+
     // 画面（GitHub Pages）から呼ばれるAPI操作
     if (payload.action) {
       return this.jsonOut(this.api(payload.action, payload.args || []));
