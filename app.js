@@ -100,7 +100,9 @@
         var obj = JSON.parse(dec);
         if (obj && obj.id) did = String(obj.id);
       } catch (idErr) {}
-      return this.jsonOut(this.api_setDecision(did, payload.decision));
+      var dres = this.api_setDecision(did, payload.decision);
+      try { this.appendNote('decision受信: ' + payload.decision + ' id=' + did.slice(0, 40) + ' 結果=' + dres.status); } catch (nErr) {}
+      return this.jsonOut(dres);
     }
 
     // 画面（GitHub Pages）から呼ばれるAPI操作
