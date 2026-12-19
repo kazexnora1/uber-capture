@@ -1879,6 +1879,12 @@
       hit.decision = d;
       hit.decisionAt = new Date().toISOString();
       this.writeJson(this.HISTORY_FILE, history);
+      // 履歴は直近20件のみなので、シート30列目「受諾判定」にも書いて残す
+      try {
+        var sh = this.getSheet_(false);
+        if (sh && !sh.getRange(1, 30).getValue()) sh.getRange(1, 30).setValue('受諾判定');
+        this.setSheetCell_(hit.id || id, 30, d);
+      } catch (sheetErr) {}
       CacheService.getScriptCache().remove('data');
       return { status: 'ok', decision: d };
     } finally {
