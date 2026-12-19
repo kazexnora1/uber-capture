@@ -1882,7 +1882,10 @@
       // 履歴は直近20件のみなので、シート30列目「受諾判定」にも書いて残す
       try {
         var sh = this.getSheet_(false);
-        if (sh && !sh.getRange(1, 30).getValue()) sh.getRange(1, 30).setValue('受諾判定');
+        if (sh) {
+          if (sh.getMaxColumns() < 30) sh.insertColumnsAfter(sh.getMaxColumns(), 30 - sh.getMaxColumns());
+          if (!sh.getRange(1, 30).getValue()) sh.getRange(1, 30).setValue('受諾判定');
+        }
         this.setSheetCell_(hit.id || id, 30, d);
       } catch (sheetErr) {}
       CacheService.getScriptCache().remove('data');
