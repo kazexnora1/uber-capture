@@ -99,7 +99,8 @@
         if (dec.charAt(0) !== '{') dec = Utilities.newBlob(Utilities.base64Decode(dec)).getDataAsString('UTF-8');
         var obj = JSON.parse(dec);
         if (obj && obj.id) did = String(obj.id);
-      } catch (idErr) {}
+        else { try { this.appendNote('decision idなし keys=' + (obj ? Object.keys(obj).join(',') : 'null')); } catch (kErr) {} }
+      } catch (idErr) { try { this.appendNote('decision id解析失敗: ' + String(idErr).slice(0, 120)); } catch (kErr2) {} }
       var dres = this.api_setDecision(did, payload.decision);
       try { this.appendNote('decision受信: ' + payload.decision + ' id=' + did.slice(0, 40) + ' 結果=' + dres.status); } catch (nErr) {}
       return this.jsonOut(dres);
