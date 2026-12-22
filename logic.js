@@ -1,5 +1,5 @@
 ({
-  VERSION: '2026-12-22-voice2',
+  VERSION: '2026-12-22-voice2.1',
 
   _TOKYO_MUNICIPALITIES: [
     '千代田区','中央区','港区','新宿区','文京区','台東区','墨田区','江東区','品川区','目黒区',
@@ -338,7 +338,7 @@
     } else if (head.length) {
       sentences.push(head.join('、') + 'の配達です。');
     }
-    var body = ['ピック' + this._simpleStoreName(p.store), 'ドロップ' + drop.label];
+    var body = ['ピック、、' + this._simpleStoreName(p.store) + '、、ドロップ' + drop.label];
     if (p.multiplier === 2) body.push('ダブル');
     else if (p.multiplier === 3) body.push('トリプル');
     else if (p.multiplier >= 4) body.push(p.multiplier + '連続');
