@@ -117,6 +117,23 @@
       return this.jsonOut(this.api(payload.action, payload.args || []));
     }
 
+    // 音声v2: 読み上げ専用の高速応答。記録は後段の通常POSTが行う（二重記録防止）。
+    if (payload.speakOnly) {
+      try {
+        var modS = eval(this.loadSrc('logic', this.SRC_LOGIC));
+        var pS = modS.parse(payload.text || '') || {};
+        return this.out({
+          speak: modS.speak(pS, payload.text || ''),
+          minutes: (pS.minutes != null ? pS.minutes : null),
+          isAdditional: !!pS.isAdditional,
+          multiplier: pS.multiplier || 1,
+          ok: !!(pS.store && pS.address)
+        });
+      } catch (sErr) {
+        return this.out({ speak: '読み取りに失敗しました', minutes: null, isAdditional: false, multiplier: 1, ok: false });
+      }
+    }
+
     // 以下は従来通り、ショートカットからのキャプチャ処理
     var res = { view: '', store: '', address: '', speak: '', ok: false };
     try {
@@ -140,11 +157,7 @@
       res.store = p.store || '';
       res.address = p.address || '';
       res.view = mod.view(p);
-      res.speak = mod.speak(p);
-      // サブ拠点の判定を読み上げに足す。失敗しても通常の読み上げは壊さない。
-      try { var sh = this.subHubSpeak_(p.address); if (sh) res.speak = res.speak + '。' + sh; } catch (shErr) {}
-      // 追加（追い）なら、ベースと合算したスタック合計も読み上げに足す。失敗しても通常の読み上げは壊さない。
-      try { var stk = this.stackSpeak_(p); if (stk) res.speak = res.speak + '。' + stk; } catch (stkErr) {}
+      res.speak = mod.speak(p, text);
       res.ok = !!(p.store && p.address);
 
       // 重複判定と書き込みは、2つのリクエストがほぼ同時に来ても
