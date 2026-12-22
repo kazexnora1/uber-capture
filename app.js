@@ -124,13 +124,14 @@
         var pS = modS.parse(payload.text || '') || {};
         return this.out({
           speak: modS.speak(pS, payload.text || ''),
+          store: (modS._simpleStoreName ? modS._simpleStoreName(pS.store || '') : (pS.store || '')),
           minutes: (pS.minutes != null ? pS.minutes : null),
           isAdditional: !!pS.isAdditional,
           multiplier: pS.multiplier || 1,
           ok: !!(pS.store && pS.address)
         });
       } catch (sErr) {
-        return this.out({ speak: '読み取りに失敗しました', minutes: null, isAdditional: false, multiplier: 1, ok: false });
+        return this.out({ speak: '読み取りに失敗しました', store: '', minutes: null, isAdditional: false, multiplier: 1, ok: false });
       }
     }
 
@@ -155,6 +156,7 @@
       var p = mod.parse(text) || {};
 
       res.store = p.store || '';
+      res.storeSimple = (mod._simpleStoreName ? mod._simpleStoreName(p.store || '') : (p.store || ''));
       res.address = p.address || '';
       res.view = mod.view(p);
       res.speak = mod.speak(p, text);
