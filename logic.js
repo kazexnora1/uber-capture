@@ -1,5 +1,5 @@
 ({
-  VERSION: '2026-12-22-voice2.3',
+  VERSION: '2026-12-25-voice2.4',
 
   _TOKYO_MUNICIPALITIES: [
     '千代田区','中央区','港区','新宿区','文京区','台東区','墨田区','江東区','品川区','目黒区',
@@ -329,16 +329,50 @@
     return { label: city + town + chome, inArea: false, returnMin: (ret == null ? null : ret) };
   },
 
+  /* 実効時給（円/時、50円刻み）。
+     (提示価格 + 追い期待 p×234円 + (件数+p)×クエスト価値133円)
+     ÷ (提示分 + p×10.5分 + 店待ち補正 + 戻り目安÷2) × 60。
+     p は提示分帯と返却型/店ブランドのゲートで決める粗い推定。
+     クエスト価値133円は平日跨ぎ120（15,930円÷120件）基準。 */
+  _effectiveHourly: function (p, drop, isReturn) {
+    if (p.price == null || p.minutes == null) return null;
+    var prob;
+    if (p.isAdditional) prob = 0;
+    else if (isReturn) prob = 0.04;
+    else if (/バーミヤン/.test(p.store)) prob = 0.48;
+    else if (p.minutes <= 15) prob = 0.11;
+    else if (p.minutes <= 20) prob = 0.14;
+    else if (p.minutes <= 25) prob = 0.27;
+    else prob = 0.19;
+    if (/マクドナルド/.test(p.store) && /(伊勢丹前|立飛|玉川上水|小川町)/.test(p.store)) {
+      prob = Math.min(prob, 0.05);
+    }
+    var wait = 3;
+    if (/マクドナルド/.test(p.store) && /(駅南口|南口)/.test(p.store)) wait = 8;
+    else if (/マクドナルド/.test(p.store) && /伊勢丹前/.test(p.store)) wait = 5;
+    else if (/てんや/.test(p.store)) wait = 11;
+    else if (/成城石井/.test(p.store)) wait = 9;
+    else if (/東方紅/.test(p.store)) wait = 12;
+    var count = p.isAdditional ? 1 : (p.multiplier || 1);
+    var revenue = p.price + prob * 234 + (count + prob) * 133;
+    var cycle = p.minutes + prob * 10.5 + wait +
+      ((drop && drop.returnMin != null && !p.isAdditional) ? drop.returnMin / 2 : 0);
+    if (cycle <= 0) return null;
+    return Math.round(revenue / cycle * 60 / 50) * 50;
+  },
+
   /* p: logic.parse() の結果。rawText: OCR全文（返却タグ検出用）。
-     順番: 返却型 -> 追加 -> ピック簡易店名 -> ドロップ簡易案内 -> 時間/戻り目安 */
+     順番: 実効時給 -> 返却型 -> 追加 -> ピック簡易店名 -> ドロップ簡易案内 -> 時間/戻り目安 */
   speakV2: function (p, rawText) {
     if (!p || !p.store || !p.address) return '読み取りに失敗しました';
     var isReturn = /返却配[送達]対象/.test(rawText || '');
     var drop = this._simpleDrop(p.address);
+    var eff = this._effectiveHourly(p, drop, isReturn);
     var head = [];
     if (isReturn) head.push('返却型');
     if (p.kind === '買い物代行') head.push('買い物代行');
     var sentences = [];
+    if (eff != null) sentences.push('実効時給、約' + eff + '円。');
     if (p.isAdditional) {
       head.push('追加の配達です');
       sentences.push(head.join('、') + '。');
