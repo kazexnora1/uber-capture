@@ -418,8 +418,8 @@
     else if (p.multiplier === 3) parts.push('トリプル');
     if (p.price != null) parts.push('¥' + p.price.toLocaleString('ja-JP'));
     if (p.minutes != null) parts.push(p.minutes + '分');
-    parts.push('ドロップ' + drop.label);
-    if (!drop.inArea && drop.returnMin != null) parts.push('戻り目安' + drop.returnMin + '分');
+    parts.push(drop.label);
+    if (!drop.inArea && drop.returnMin != null) parts.push('戻り' + drop.returnMin + '分');
     return { title: title, body: parts.join('・') };
   },
 
