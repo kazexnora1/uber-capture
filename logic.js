@@ -334,6 +334,27 @@
      ÷ (提示分 + p×10.5分 + 店待ち補正 + 戻り目安÷2) × 60。
      p は提示分帯と返却型/店ブランドのゲートで決める粗い推定。
      クエスト価値133円は平日跨ぎ120（15,930円÷120件）基準。 */
+  /* 店待ち補正（分）。調理待ち+建物移動（入館・EV・フロア移動）。
+     提示分には含まれないので実効時給のサイクルに足す。
+     建物系は本人の体感リスト（2026-12-26）: 駅ビル/モール内・高層フロアのゴースト系。 */
+  _storeWait: function (store) {
+    var s = store || '';
+    if (/東方紅/.test(s)) return 12;
+    if (/てんや/.test(s)) return 11;
+    if (/成城石井/.test(s)) return 9;
+    if (/マクドナルド/.test(s) && /(駅南口|南口)/.test(s)) return 8;
+    if (/マクドナルド/.test(s) && /伊勢丹前/.test(s)) return 5;
+    // 駅ビル・モール内店舗（移動+入館手順）
+    if (/エキュート|グランデュオ|イオンモール/.test(s)) return 9;
+    if (/ルミネ/.test(s)) return /(1F|B1F|1階|地下1階)/.test(s) ? 5 : 9;
+    if (/高島屋/.test(s)) return 9;
+    if (/がんこ屋|ビッグエコー/.test(s)) return 8;
+    // 高層フロアのゴースト系
+    if (/カムナム|キンパ天国|まさか屋/.test(s)) return 8;
+    if (/とろにく/.test(s)) return 7;
+    return 3;
+  },
+
   _effectiveHourly: function (p, drop, isReturn) {
     if (p.price == null || p.minutes == null) return null;
     var prob;
@@ -347,12 +368,7 @@
     if (/マクドナルド/.test(p.store) && /(伊勢丹前|立飛|玉川上水|小川町)/.test(p.store)) {
       prob = Math.min(prob, 0.05);
     }
-    var wait = 3;
-    if (/マクドナルド/.test(p.store) && /(駅南口|南口)/.test(p.store)) wait = 8;
-    else if (/マクドナルド/.test(p.store) && /伊勢丹前/.test(p.store)) wait = 5;
-    else if (/てんや/.test(p.store)) wait = 11;
-    else if (/成城石井/.test(p.store)) wait = 9;
-    else if (/東方紅/.test(p.store)) wait = 12;
+    var wait = this._storeWait(p.store);
     var count = p.isAdditional ? 1 : (p.multiplier || 1);
     var revenue = p.price + prob * 234 + (count + prob) * 133;
     var cycle = p.minutes + prob * 10.5 + wait +
@@ -418,6 +434,8 @@
     else if (p.multiplier === 3) parts.push('トリプル');
     if (p.price != null) parts.push('¥' + p.price.toLocaleString('ja-JP'));
     if (p.minutes != null) parts.push(p.minutes + '分');
+    var waitN = this._storeWait(p.store);
+    if (waitN >= 7) parts.push('店待ち' + waitN + '分');
     parts.push(drop.label);
     if (!drop.inArea && drop.returnMin != null) parts.push('戻り' + drop.returnMin + '分');
     return { title: title, body: parts.join('・') };
