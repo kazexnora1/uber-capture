@@ -122,8 +122,11 @@
       try {
         var modS = eval(this.loadSrc('logic', this.SRC_LOGIC));
         var pS = modS.parse(payload.text || '') || {};
+        var notifyS = modS.notifyV2 ? modS.notifyV2(pS, payload.text || '') : { title: '', body: '' };
         return this.out({
           speak: modS.speak(pS, payload.text || ''),
+          notifyTitle: notifyS.title || '',
+          notifyBody: notifyS.body || '',
           store: (modS._simpleStoreName ? modS._simpleStoreName(pS.store || '') : (pS.store || '')),
           minutes: (pS.minutes != null ? pS.minutes : null),
           isAdditional: !!pS.isAdditional,

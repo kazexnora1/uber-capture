@@ -1,5 +1,5 @@
 ({
-  VERSION: '2026-12-25-voice2.4',
+  VERSION: '2026-12-26-voice2.5',
 
   _TOKYO_MUNICIPALITIES: [
     '千代田区','中央区','港区','新宿区','文京区','台東区','墨田区','江東区','品川区','目黒区',
@@ -399,6 +399,28 @@
       sentences.push(body.join('、'));
     }
     return sentences.join('');
+  },
+
+  /* 通知表示用。タイトル=実効時給+店名、本文=価格/分/ドロップ/戻り。
+     音声と違い画面に残るので、止まった時の再確認用。 */
+  notifyV2: function (p, rawText) {
+    if (!p || !p.store || !p.address) return { title: '読み取り失敗', body: '' };
+    var isReturn = /返却配[送達]対象/.test(rawText || '');
+    var drop = this._simpleDrop(p.address);
+    var eff = this._effectiveHourly(p, drop, isReturn);
+    var mark = eff == null ? '' : (eff >= 1400 ? '◎ ' : (eff >= 1300 ? '○ ' : (eff >= 1100 ? '△ ' : '× ')));
+    var title = mark + (eff != null ? '実効時給 ¥' + eff.toLocaleString('ja-JP') + ' ' : '') +
+      this._simpleStoreName(p.store);
+    var parts = [];
+    if (isReturn) parts.push('返却型');
+    if (p.isAdditional) parts.push('追加');
+    if (p.multiplier === 2) parts.push('ダブル');
+    else if (p.multiplier === 3) parts.push('トリプル');
+    if (p.price != null) parts.push('¥' + p.price.toLocaleString('ja-JP'));
+    if (p.minutes != null) parts.push(p.minutes + '分');
+    parts.push('ドロップ' + drop.label);
+    if (!drop.inArea && drop.returnMin != null) parts.push('戻り目安' + drop.returnMin + '分');
+    return { title: title, body: parts.join('・') };
   },
 
   selfTest: function () {
