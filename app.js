@@ -2015,7 +2015,21 @@
      履歴外の既達成件数を手入力で補うためのオフセット。 */
   parseQuestText_: function (text) {
     var t = String(text || '').replace(/[０-９]/g, function (c) { return '0123456789'['０１２３４５６７８９'.indexOf(c)]; })
-      .replace(/,/g, '');
+      .replace(/￥/g, '¥').replace(/＋/g, '+')
+      .replace(/(\d)[,，](\d)/g, '$1$2').replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2');
+    // 開始前画面（2026-12-28 ピーク9-3）: 進捗分子が無く「9回の乗車 ¥1,560」
+    // 形式のみ。進捗は0で確定する。
+    var notStarted = /開始されていません|開始前|まだ開始/.test(t);
+    // 明示形「9回の乗車 ¥1,560」「3回の乗車 +¥680」（¥が￥/円/欠落でも可）。
+    // 開始前・進捗分子なし画面はこの形しか無いので最優先。金額が直後に
+    // 隣接する形だけ拾い、「後4回の配達を完了すると¥860」は段にしない。
+    // 残り表示の除去より先に抽出する（除去で段の金額を消さないため）。
+    var tiersE = [], seenE = {}, mE;
+    var reE = /(\d{1,3})\s*回\s*の\s*(?:乗車|配達)\s*\+?\s*(?:¥|Y)?\s*(\d{2,6})\s*円?/g;
+    while ((mE = reE.exec(t))) {
+      var ce = +mE[1], ae = +mE[2];
+      if (ce > 0 && ce <= 200 && ae >= 50 && !seenE[ce + ':' + ae]) { seenE[ce + ':' + ae] = 1; tiersE.push({ count: ce, amount: ae }); }
+    }
     // 「あと4回で¥860」のような残り表示は段ではない。先に抜いて進捗推定に回し、
     // 段抽出の対象から外す（2026-12-27 跨ぎ4-30-10誤読の修正）。
     var remaining = null;
@@ -2040,7 +2054,7 @@
     }
     var sumA = tiersA.reduce(function (x, y) { return x + y.amount; }, 0);
     var sumB = tiersB.reduce(function (x, y) { return x + y.amount; }, 0);
-    var tiers = sumB > sumA ? tiersB : tiersA;
+    var tiers = tiersE.length ? tiersE : (sumB > sumA ? tiersB : tiersA);
     if (!tiers.length) return null;
     // 累計件数表記（3,6,9,12回）なら増分に変換
     var cum = tiers.length > 1 && tiers.every(function (x, i) { return i === 0 || x.count > tiers[i - 1].count; })
@@ -2054,7 +2068,7 @@
     var tw = t.replace(/[（(][日月火水木金土][）)]/g, ' ')
       .replace(/午前\s*(\d{1,2}):(\d{2})/g, function (s, h, mi) { return (+h % 12) + ':' + mi; })
       .replace(/午後\s*(\d{1,2}):(\d{2})/g, function (s, h, mi) { return (+h % 12 + 12) + ':' + mi; });
-    var dm = tw.match(/(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(?:(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*)?(\d{1,2}):(\d{2})/);
+    var dm = tw.match(/(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*(\d{1,2}):(\d{2})\s*[〜～~\-–—]\s*(?:(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*)?(\d{1,2}):(\d{2})/);
     var y = new Date(now.getTime() + 9 * 3600000).getUTCFullYear();
     if (dm) {
       start = new Date(Date.UTC(y, +dm[1] - 1, +dm[2], +dm[3] - 9, +dm[4]));
@@ -2066,7 +2080,7 @@
         end = new Date(end.getTime() + 86400000 * 365);
       }
     } else {
-      var tm = tw.match(/(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(\d{1,2}):(\d{2})/);
+      var tm = tw.match(/(\d{1,2}):(\d{2})\s*[〜～~\-–—]\s*(\d{1,2}):(\d{2})/);
       if (tm) {
         var jst = new Date(now.getTime() + 9 * 3600000);
         start = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate(), +tm[1] - 9, +tm[2]));
@@ -2083,8 +2097,14 @@
     var fracs = [], fm, fre = /(\d{1,3})\s*\/\s*(\d{1,3})/g;
     while ((fm = fre.exec(t))) fracs.push({ n: +fm[1], d: +fm[2] });
     var tierCounts = tiers.map(function (x) { return x.count; });
+    // 累計分母表記（3/3,6/6,9/9）なら分子の最大値が累計進捗
+    var cumDenoms = [], accD = 0;
+    tiers.forEach(function (x) { accD += x.count; cumDenoms.push(accD); });
+    var cumFracs = fracs.filter(function (f) { return cumDenoms.indexOf(f.d) >= 0 && f.n <= f.d; });
     var fracMatch = fracs.filter(function (f) { return tierCounts.indexOf(f.d) >= 0 && f.n <= f.d; });
-    if (fracMatch.length && fracMatch.length <= tiers.length) {
+    if (cumFracs.length > 1 && cumFracs[cumFracs.length - 1].d === totalCount) {
+      capturedProgress = Math.max.apply(null, cumFracs.map(function (f) { return f.n; }));
+    } else if (fracMatch.length && fracMatch.length <= tiers.length) {
       capturedProgress = fracMatch.reduce(function (a, f) { return a + f.n; }, 0);
     }
     var pm = t.match(/(\d{1,3})\s*\/\s*(\d{1,3})\s*(?:回|件)?/);
@@ -2101,9 +2121,10 @@
         capturedProgress = totalCount - remaining.count;
       }
     }
+    if (notStarted && capturedProgress == null) capturedProgress = 0;
     return { type: type, label: label + ' ' + tiers.map(function (x) { return x.count; }).join('-'),
       start: start ? start.toISOString() : null, end: end ? end.toISOString() : null,
-      tiers: tiers, baseCount: 0, capturedProgress: capturedProgress, source: 'capture' };
+      tiers: tiers, baseCount: 0, capturedProgress: capturedProgress, notStarted: notStarted, source: 'capture' };
   },
 
   saveQuest_: function (q) {
