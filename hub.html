@@ -492,7 +492,7 @@ button:disabled{opacity:.35;}
 /* v27 metrics + quest link (2026-12-28): progress chips/auto zone removed */
 .metrics{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;height:72px;flex:none;}
 .metric{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px;min-width:0;}
-.metric .label{font-size:13px;font-weight:700;color:var(--muted-foreground);white-space:nowrap;}
+.metric .label{font-size:13px;font-weight:700;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 .metric .value{font-size:23px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .metric .sub{font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 .quest-link{height:56px;flex:none;width:100%;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--primary);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 16px;}
@@ -521,7 +521,7 @@ button:disabled{opacity:.35;}
     <div class="stat" id="stat-timer-box"><div class="label">タイマー</div><div class="value" id="stat-timer">--:--</div></div>
   </div>
   <div class="metrics" aria-label="リアルタイム指標">
-    <div class="metric"><div class="label">リアルタイム時給・推定</div><div class="value" id="m-hourly">--</div><div class="sub" id="m-hourly-sub">ブロック開始待ち</div></div>
+    <div class="metric"><div class="label">時給・推定</div><div class="value" id="m-hourly">--</div><div class="sub" id="m-hourly-sub">ブロック開始待ち</div></div>
     <div class="metric"><div class="label">配達件数/h</div><div class="value" id="m-rate">--</div><div class="sub" id="m-rate-sub">直近60分 --</div></div>
     <div class="metric"><div class="label">鳴り圧</div><div class="value" id="m-ring">--</div><div class="sub" id="m-ring-sub">直近60分 --</div></div>
   </div>
@@ -1693,13 +1693,26 @@ document.getElementById('btn-reset').addEventListener('click',function(){
    除外区間は間隔・最終鳴り経過から差し引く（区間はlocalStorageに記録、直近2時間分）。
    履歴は直近20件のため、それを超える長いブロックでは下限推定。確定はリザルト優先。 */
 function blockCases(){
+  var now=nowMs();
+  var active=state.drops.some(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;});
+  var o=(typeof onlineState==='function')?onlineState():null;
+  /* オフラインで手持ちなし=ブロック終了。翌朝に昨夜の時給を持ち越さない */
+  if(o&&!o.online&&!active)return [];
   var acc=state.cases.filter(function(c){
     return (c.status==='accepted'||c.status==='completed')&&c.at;})
     .sort(function(a,b){return b.at-a.at;});
   if(!acc.length)return [];
-  var out=[acc[0]];
-  for(var i=1;i<acc.length;i++){
-    if(out[out.length-1].at-acc[i].at>90*60000)break;
+  /* 最終受諾から90分超・手持ちなし=古いブロック */
+  if(!active&&now-acc[0].at>90*60000)return [];
+  /* 新オンライン区間開始前の案件は前セッション分として切る
+     （キャプチャ自動開始は初鳴り自体が開始なので5分だけ遡及を許す） */
+  var ivs=(o&&o.intervals)||[],cur=ivs[ivs.length-1];
+  var floor=null;
+  if(cur&&!cur.end)floor=cur.start-(cur.source==='capture'?5*60000:0);
+  var out=[];
+  for(var i=0;i<acc.length;i++){
+    if(floor!=null&&acc[i].at<floor)break;
+    if(out.length&&out[out.length-1].at-acc[i].at>90*60000)break;
     out.push(acc[i]);}
   return out;
 }
@@ -1877,7 +1890,7 @@ function renderMetrics(){
       qv+=(q.valuePerDelivery||0)*inWin;});
     eh.textContent='¥'+(Math.round((base+qv)/hours/10)*10).toLocaleString();
     document.getElementById('m-hourly-sub').textContent=
-      '済み'+completedCount()+'件・'+block.length+'件/'+hours.toFixed(1)+'h';
+      '済み'+block.filter(function(c){return c.status==='completed';}).length+'件・'+block.length+'件/'+hours.toFixed(1)+'h';
     er.textContent=(block.length/hours).toFixed(1);
   }else{eh.textContent='--';er.textContent='--';
     document.getElementById('m-hourly-sub').textContent='ブロック開始待ち';}
@@ -1914,10 +1927,11 @@ function renderMetrics(){
 
 /* 現在ペース: ブロック開始からの済み件/時と、直近60分の受諾件/時（推定） */
 function paceInfo(){
-  var now=nowMs(),done=completedCount();
-  var started=state.sessionStartedAt||state.acceptedAt||now;
-  var hours=Math.max(0.05,(now-started)/3600000);
-  var blockRate=done/hours;
+  var now=nowMs(),block=blockCases();
+  var done=block.filter(function(c){return c.status==='completed';}).length;
+  var started=block.length?Math.min.apply(null,block.map(function(c){return c.at;})):now;
+  var hours=Math.max(0.05,(now-started-offlineOverlapMs(started,now))/3600000);
+  var blockRate=block.length?block.length/hours:0;
   var recent=state.cases.filter(function(c){
     return (c.status==='accepted'||c.status==='completed')&&c.at&&now-c.at<=3600000;}).length;
   return {done:done,blockRate:blockRate,recentRate:recent,hours:hours};
