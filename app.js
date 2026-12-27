@@ -13,6 +13,7 @@
   ELEVATION_FILE: 'elevation.json',
   PLACES_FILE: 'places.json',
   DROPGEO_FILE: 'dropgeo.json',
+  QUESTS_FILE: 'quests.json',
 
   /* JR中央線（東京〜立川）。駅の座標をつないだ線から、南北それぞれ halfKm 以内を「圏内」とする。
      座標は目安。地図（map.html）の駅ドットと実際の線路がずれていたら、ここを直す */
@@ -119,6 +120,11 @@
 
     // 音声v2: 読み上げ専用の高速応答。記録は後段の通常POSTが行う（二重記録防止）。
     if (payload.speakOnly) {
+      if (/クエストの進捗/.test(payload.text || '')) {
+        var q0 = this.parseQuestText_(payload.text || '');
+        var msg0 = q0 ? ('クエスト反映見込み。' + q0.label + '、合計' + q0.tiers.reduce(function(a,t){return a+t.amount;},0) + '円') : 'クエスト画面を読み取れませんでした。ハブから手入力してください';
+        return this.out({ speak: msg0, notifyTitle: q0 ? 'クエスト反映見込み' : 'クエスト未反映', notifyBody: msg0, store: 'クエスト', minutes: null, isAdditional: false, multiplier: 1, ok: !!q0 });
+      }
       try {
         var modS = eval(this.loadSrc('logic', this.SRC_LOGIC));
         var pS = modS.parse(payload.text || '') || {};
@@ -147,6 +153,15 @@
       }
 
       var text = payload.text || '';
+      if (/クエストの進捗/.test(text)) {
+        var q1 = this.parseQuestText_(text);
+        if (q1) {
+          var saved = this.saveQuest_(q1);
+          var msg1 = 'クエスト反映：' + saved.label + ' 合計¥' + saved.tiers.reduce(function(a,t){return a+t.amount;},0).toLocaleString();
+          return this.out({ view: msg1, store: 'クエスト', address: '', speak: msg1, notifyTitle: 'クエスト反映', notifyBody: msg1, ok: true });
+        }
+        return this.out({ view: 'クエスト未反映：段構成を読み取れませんでした。ハブから手入力してください', store: 'クエスト', address: '', speak: 'クエストを読み取れませんでした', notifyTitle: 'クエスト未反映', notifyBody: 'ハブから手入力してください', ok: false });
+      }
       var imageB64 = payload.image || '';
       var geo = this.readGeo_(payload);
       // 診断用：位置が取れたか／取れなかった理由（受け取った生の値と項目名）をログに残す
@@ -1989,6 +2004,133 @@
     } finally {
       if (got) { try { lock.releaseLock(); } catch (releaseErr) {} }
     }
+  },
+
+
+  /* ---------- クエスト取り込み・進捗（2026-12-27） ----------
+     保存先は Drive の quests.json。進捗は履歴（直近20件）の受諾/済みから
+     推定する（確定は本人の件数・リザルト）。baseCount は窓開始前や
+     履歴外の既達成件数を手入力で補うためのオフセット。 */
+  parseQuestText_: function (text) {
+    var t = String(text || '').replace(/[０-９]/g, function (c) { return '0123456789'['０１２３４５６７８９'.indexOf(c)]; })
+      .replace(/,/g, '');
+    // 段: 「3回の配達で¥320」「¥320 ... 3回」等の近接ペアを拾う
+    var tiersA = [], tiersB = [], seenA = {}, seenB = {}, m;
+    var re1 = /(\d{1,3})\s*回[^¥\d]{0,24}¥\s*(\d{2,6})/g;
+    while ((m = re1.exec(t))) {
+      var c = +m[1], a = +m[2];
+      if (c > 0 && c <= 200 && a >= 50 && !seenA[c + ':' + a]) { seenA[c + ':' + a] = 1; tiersA.push({ count: c, amount: a }); }
+    }
+    var re2 = /¥\s*(\d{2,6})[^¥\d]{0,24}(\d{1,3})\s*回/g;
+    while ((m = re2.exec(t))) {
+      var c2 = +m[2], a2 = +m[1];
+      if (c2 > 0 && c2 <= 200 && a2 >= 50 && !seenB[c2 + ':' + a2]) { seenB[c2 + ':' + a2] = 1; tiersB.push({ count: c2, amount: a2 }); }
+    }
+    var sumA = tiersA.reduce(function (x, y) { return x + y.amount; }, 0);
+    var sumB = tiersB.reduce(function (x, y) { return x + y.amount; }, 0);
+    var tiers = sumB > sumA ? tiersB : tiersA;
+    if (!tiers.length) return null;
+    // 累計件数表記（3,6,9,12回）なら増分に変換
+    var cum = tiers.length > 1 && tiers.every(function (x, i) { return i === 0 || x.count > tiers[i - 1].count; })
+      && tiers[tiers.length - 1].count <= 130;
+    if (cum) {
+      var prev = 0;
+      tiers = tiers.map(function (x) { var d = x.count - prev; prev = x.count; return { count: d, amount: x.amount }; });
+    }
+    // 期間: 日付＋時刻範囲 or 時刻範囲のみ（今日）
+    var now = new Date(), start = null, end = null;
+    var dm = t.match(/(\d{1,2})月(\d{1,2})日[^0-9]{0,8}(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(?:(\d{1,2})月(\d{1,2})日[^0-9]{0,8})?(\d{1,2}):(\d{2})/);
+    var y = now.getFullYear();
+    if (dm) {
+      start = new Date(Date.UTC(y, +dm[1] - 1, +dm[2], +dm[3] - 9, +dm[4]));
+      end = new Date(Date.UTC(y, dm[5] ? +dm[5] - 1 : +dm[1] - 1, dm[6] ? +dm[6] : +dm[2], +dm[7] - 9, +dm[8]));
+      if (end < start) end = new Date(end.getTime() + 86400000);
+    } else {
+      var tm = t.match(/(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(\d{1,2}):(\d{2})/);
+      if (tm) {
+        var jst = new Date(now.getTime() + 9 * 3600000);
+        start = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate(), +tm[1] - 9, +tm[2]));
+        end = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate(), +tm[3] - 9, +tm[4]));
+        if (end < start) end = new Date(end.getTime() + 86400000);
+      }
+    }
+    var totalCount = tiers.reduce(function (a, x) { return a + x.count; }, 0);
+    var type = /雨/.test(t) ? 'rain' : (totalCount >= 30 ? 'cross' : 'peak');
+    var label = type === 'rain' ? '雨クエスト' : (type === 'cross' ? '跨ぎクエスト' : 'ピーククエスト');
+    return { type: type, label: label + ' ' + tiers.map(function (x) { return x.count; }).join('-'),
+      start: start ? start.toISOString() : null, end: end ? end.toISOString() : null,
+      tiers: tiers, baseCount: 0, source: 'capture' };
+  },
+
+  saveQuest_: function (q) {
+    var lock = LockService.getScriptLock(), got = false;
+    try { lock.waitLock(10000); got = true; } catch (e) {}
+    try {
+      var data = this.readJson(this.QUESTS_FILE, { quests: [] });
+      if (!data.quests) data.quests = [];
+      q.id = q.id || ('q' + Date.now());
+      q.enteredAt = new Date().toISOString();
+      // 同じ期間・同じ段構成は上書き（再キャプチャで二重登録しない）
+      var key = [q.type, q.start, q.end, JSON.stringify(q.tiers)].join('|');
+      data.quests = data.quests.filter(function (x) {
+        return [x.type, x.start, x.end, JSON.stringify(x.tiers)].join('|') !== key && x.id !== q.id;
+      });
+      data.quests.unshift(q);
+      data.quests = data.quests.slice(0, 20);
+      this.writeJson(this.QUESTS_FILE, data);
+      return q;
+    } finally { if (got) { try { lock.releaseLock(); } catch (e2) {} } }
+  },
+
+  api_setQuest: function (q) {
+    if (!q || !q.tiers || !q.tiers.length) return { status: 'error', message: '段構成がありません' };
+    q.tiers = q.tiers.map(function (t) { return { count: Math.max(1, parseInt(t.count, 10) || 1), amount: Math.max(0, parseInt(t.amount, 10) || 0) }; });
+    q.type = q.type || 'peak';
+    q.label = q.label || q.type;
+    q.baseCount = Math.max(0, parseInt(q.baseCount, 10) || 0);
+    q.source = q.source || 'manual';
+    var saved = this.saveQuest_(q);
+    return { status: 'ok', quest: saved };
+  },
+
+  api_deleteQuest: function (id) {
+    var data = this.readJson(this.QUESTS_FILE, { quests: [] });
+    data.quests = (data.quests || []).filter(function (x) { return x.id !== id; });
+    this.writeJson(this.QUESTS_FILE, data);
+    return { status: 'ok' };
+  },
+
+  api_questState: function () {
+    var data = this.readJson(this.QUESTS_FILE, { quests: [] });
+    var history = this.readJson(this.HISTORY_FILE, []);
+    var self = this, now = Date.now();
+    var quests = (data.quests || []).map(function (q) {
+      var startMs = q.start ? Date.parse(q.start) : null;
+      var endMs = q.end ? Date.parse(q.end) : null;
+      var inWindow = history.filter(function (h) {
+        if (['受けた', '済み'].indexOf(h.decision || '') < 0 && !h.doneAt) return false;
+        var d = self.parseStampSec_(h.reqAt || '') || self.parseStamp(h.ts || '');
+        if (!d) return false;
+        var ms = d.getTime();
+        return (startMs == null || ms >= startMs) && (endMs == null || ms <= endMs);
+      }).length;
+      var progress = (q.baseCount || 0) + inWindow;
+      var totalCount = q.tiers.reduce(function (a, t) { return a + t.count; }, 0);
+      var totalAmount = q.tiers.reduce(function (a, t) { return a + t.amount; }, 0);
+      var acc = 0, earned = 0, nextTier = null;
+      for (var i = 0; i < q.tiers.length; i++) {
+        if (progress >= acc + q.tiers[i].count) { earned += q.tiers[i].amount; acc += q.tiers[i].count; }
+        else { nextTier = { index: i, remaining: acc + q.tiers[i].count - progress, amount: q.tiers[i].amount }; break; }
+      }
+      return { id: q.id, type: q.type, label: q.label, start: q.start, end: q.end,
+        tiers: q.tiers, baseCount: q.baseCount || 0, source: q.source, enteredAt: q.enteredAt,
+        active: (startMs == null || now >= startMs) && (endMs == null || now <= endMs),
+        progress: progress, totalCount: totalCount, totalAmount: totalAmount,
+        earned: earned, nextTier: nextTier,
+        valuePerDelivery: totalCount ? Math.round(totalAmount / totalCount) : 0,
+        marginalPerDelivery: nextTier && nextTier.remaining ? Math.round(nextTier.amount / nextTier.remaining) : 0 };
+    });
+    return { status: 'ok', quests: quests, serverTime: new Date().toISOString() };
   },
 
   api_saveActual: function (id, min, sec, km) {

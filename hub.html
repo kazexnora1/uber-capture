@@ -469,12 +469,32 @@ button:disabled{opacity:.35;}
   border:none;border-radius:var(--r-s);background:var(--primary);
   color:var(--primary-foreground);font-size:15px;font-weight:600;white-space:nowrap;}
 .ed-mode #ed-copy:disabled{opacity:.4;}
+
+/* クエスト進捗パネル（2026-12-27） */
+.quest-panel{background:var(--card);border-radius:var(--r-m);outline:1px solid var(--border);outline-offset:-1px;padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2);}
+.quest-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);}
+.quest-head .qt{font-size:15px;font-weight:700;}
+.quest-head button{min-height:44px;padding:0 var(--s3);border:none;border-radius:var(--r-s);background:var(--tint-bg,var(--border));color:var(--primary);font-size:15px;font-weight:600;}
+.quest-row{font-size:13px;line-height:1.45;}
+.quest-row b{font-size:15px;}
+.quest-bar{height:8px;border-radius:999px;background:var(--border);overflow:hidden;}
+.quest-bar i{display:block;height:100%;background:var(--primary);border-radius:999px;}
+.quest-empty{font-size:13px;color:var(--muted-foreground);}
+.qform{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s3);}
+.qform label{font-size:13px;font-weight:600;color:var(--muted-foreground);display:flex;flex-direction:column;gap:var(--s1);}
+.qform input,.qform select{min-height:48px;font-size:16px;padding:0 var(--s3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--card);color:inherit;}
+.qform .qsave{min-height:56px;border:none;border-radius:var(--r-s);background:var(--primary);color:var(--primary-foreground);font-size:16px;font-weight:700;}
+.qform .qdel{min-height:48px;border:none;border-radius:var(--r-s);background:transparent;color:var(--danger,#c81e1e);font-size:15px;font-weight:600;}
 </style></head><body>
 <div class="app">
   <div class="topbar">
     <div class="stat"><div class="label">実効時給</div><div class="value" id="stat-eff">--</div></div>
     <div class="stat"><div class="label">戻り</div><div class="value" id="stat-ret">--</div></div>
     <div class="stat" id="stat-timer-box"><div class="label">タイマー</div><div class="value" id="stat-timer">--:--</div></div>
+  </div>
+  <div class="quest-panel" id="quest-panel" aria-label="クエスト進捗">
+    <div class="quest-head"><span class="qt">クエスト</span><button type="button" id="btn-quest">取り込み／手入力</button></div>
+    <div id="quest-body"><div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div></div>
   </div>
   <div class="progress" id="progress" aria-label="配達の進捗"></div>
   <div class="auto">
@@ -515,6 +535,24 @@ button:disabled{opacity:.35;}
     </div>
     <div class="case-list" id="case-list"></div>
     <div class="ed-note">直近の受諾案件は開いた時点で自動追加。受にするとメイン画面へpd追加、済み/キャンセル/拒/テスト/未設定にすると行を外す</div>
+  </div>
+</div>
+
+<div class="editor" id="quest-sheet" role="dialog" aria-modal="true">
+  <div class="editor-inner">
+    <div class="ed-head"><div class="ed-title">クエスト手入力</div>
+      <button type="button" class="ed-close" id="quest-close">戻る</button></div>
+    <div class="qform">
+      <label>種類<select id="q-type"><option value="peak">ピーク</option><option value="cross">跨ぎ</option><option value="rain">雨</option></select></label>
+      <label>表示名<input id="q-label" type="text" placeholder="例: 夕ピーク 6-3-3"></label>
+      <label>開始<input id="q-start" type="datetime-local"></label>
+      <label>終了<input id="q-end" type="datetime-local"></label>
+      <label>段（件数:金額をカンマ区切り）<input id="q-tiers" type="text" placeholder="例: 6:1070,3:1140,3:1150"></label>
+      <label>既達成件数（履歴外の分）<input id="q-base" type="number" min="0" value="0"></label>
+      <button type="button" class="qsave" id="q-save">保存して反映</button>
+      <div id="q-list"></div>
+      <div class="ed-note">進捗は受諾/済み案件からの推定。確定は本人の件数・リザルト優先。クエスト画面キャプチャでも取り込める</div>
+    </div>
   </div>
 </div>
 
@@ -1612,6 +1650,65 @@ document.getElementById('btn-cases').addEventListener('click',function(){renderC
 document.getElementById('cases-close').addEventListener('click',function(){elCases.className='editor';render();});
 
 if(MOCK_MODE)document.getElementById('scenario').style.display='';
-render();flushQueue();fetchCases();setInterval(tick,250);
-setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();}},30000);
+
+/* クエスト進捗（api_questState、30秒更新） */
+var questData=[];
+function fmtYen(n){return '¥'+Number(n||0).toLocaleString();}
+function renderQuests(){
+  var body=document.getElementById('quest-body');if(!body)return;
+  var now=nowMs();
+  var show=questData.filter(function(q){return !q.end||Date.parse(q.end)>now-3600000;});
+  if(!show.length){body.innerHTML='<div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div>';}
+  else body.innerHTML=show.map(function(q){
+    var pct=q.totalCount?Math.min(100,Math.round(q.progress/q.totalCount*100)):0;
+    var next=q.nextTier?('次段まであと<b>'+q.nextTier.remaining+'件</b>で'+fmtYen(q.nextTier.amount)
+      +'（限界'+fmtYen(q.marginalPerDelivery)+'/件）'):'<b>全段達成見込み</b>';
+    var end=q.end?(' 〜'+fmtTime(Date.parse(q.end))):'';
+    return '<div class="quest-row"><b>'+escapeHtml(q.label)+'</b>'+end+'<br>'
+      +q.progress+'/'+q.totalCount+'件 ・ 獲得見込み'+fmtYen(q.earned)+'／'+fmtYen(q.totalAmount)
+      +' ・ '+fmtYen(q.valuePerDelivery)+'/件<br>'+next+'</div>'
+      +'<div class="quest-bar"><i style="width:'+pct+'%"></i></div>';
+  }).join('');
+  var list=document.getElementById('q-list');
+  if(list)list.innerHTML=questData.map(function(q){
+    return '<div class="quest-row">'+escapeHtml(q.label)+' '+q.progress+'/'+q.totalCount+'件 '
+      +'<button type="button" class="qdel" data-qdel="'+q.id+'">削除</button></div>';}).join('');
+  list&&list.querySelectorAll('[data-qdel]').forEach(function(b){
+    b.addEventListener('click',function(){
+      callApi('deleteQuest',[b.getAttribute('data-qdel')]).then(fetchQuests);});});
+}
+function escapeHtml(t){return String(t||'').replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var questsLoading=false;
+function fetchQuests(){
+  if(MOCK_MODE||questsLoading)return;
+  questsLoading=true;
+  callApi('questState',[]).then(function(res){
+    questsLoading=false;
+    if(res&&res.status==='ok'){questData=res.quests||[];renderQuests();}
+  }).catch(function(){questsLoading=false;});
+}
+document.getElementById('btn-quest').addEventListener('click',function(){
+  document.getElementById('quest-sheet').className='editor open';fetchQuests();});
+document.getElementById('quest-close').addEventListener('click',function(){
+  document.getElementById('quest-sheet').className='editor';});
+document.getElementById('q-save').addEventListener('click',function(){
+  var tiers=document.getElementById('q-tiers').value.split(',').map(function(x){
+    var m=x.trim().match(/^(\d+)\s*[:：]\s*(\d+)$/);return m?{count:+m[1],amount:+m[2]}:null;
+  }).filter(Boolean);
+  if(!tiers.length){setStatus('段の形式が違うよ（例: 6:1070,3:1140,3:1150）');return;}
+  var sv=document.getElementById('q-start').value,ev=document.getElementById('q-end').value;
+  var q={type:document.getElementById('q-type').value,
+    label:document.getElementById('q-label').value||'クエスト',
+    start:sv?new Date(sv).toISOString():null,end:ev?new Date(ev).toISOString():null,
+    tiers:tiers,baseCount:+document.getElementById('q-base').value||0,source:'manual'};
+  callApi('setQuest',[q]).then(function(res){
+    if(res&&res.status==='ok'){setStatus('クエスト反映：'+q.label);
+      document.getElementById('quest-sheet').className='editor';fetchQuests();}
+    else setStatus('クエスト保存失敗');
+  }).catch(function(){setStatus('クエスト保存失敗（オフライン？）');});
+});
+
+render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);
+setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();}},30000);
 </script></body></html>
