@@ -518,6 +518,7 @@ button:disabled{opacity:.35;}
     <button type="button" id="btn-cases">案件リスト</button>
     <button type="button" id="btn-add" title="現在の配達に距離順で組み込む" aria-label="追い追加（現在の配達に距離順で組み込む）">追い追加</button>
     <button type="button" id="btn-next" title="画面の最後に追加する" aria-label="次の案件（画面の最後に追加）">次の案件</button>
+    <button type="button" id="btn-reset" style="display:none">リセット</button>
     <button type="button" id="btn-cancel">キャンセル</button>
   </div>
   <div id="status" aria-live="polite"></div>
@@ -636,6 +637,8 @@ function sequenceFromScenario(scen){
 var state=loadJSON(LS_STATE,null);
 var pS=params.get('s');
 MOCK_MODE=params.get('mock')==='1'||!!pS;
+if(params.get('reset')==='1'){try{localStorage.removeItem(LS_STATE);localStorage.removeItem(LS_QUEUE);}catch(e){}
+  location.replace(location.pathname);throw new Error('resetting');}
 var CASE_SEED=[
  {minAgo:2,store:'南口マック',slat:35.6968,slng:139.4138,city:'立川市',town:'錦町',chome:'2',returnMin:0,lat:35.6950,lng:139.4090,price:329,offeredMin:15,status:'unset'},
  {minAgo:6,store:'ケンタッキー立川店',slat:35.6982,slng:139.4125,city:'国立市',town:'青柳',chome:'2',returnMin:8,lat:35.6820,lng:139.4350,price:373,offeredMin:17,status:'unset'},
@@ -689,6 +692,13 @@ if(state.lastUndo===undefined)state.lastUndo=null;
 /* v24移行: 番号表示用メタ（グループ・表示番号）を補完する */
 state.pickups.forEach(function(p,i){if(!p.groupId)p.groupId='g1';if(!p.groupSeq)p.groupSeq=1;if(!p.displayNo)p.displayNo=i+1;});
 state.drops.forEach(function(d,i){if(!d.groupId)d.groupId='g1';if(!d.groupSeq)d.groupSeq=1;if(!d.displayNo)d.displayNo=i+1;if(d.go==null)d.go='';});
+if(!MOCK_MODE){ /* 本番に残ったモック案件（次の案件/追い追加ボタン由来）を掃除 */
+  var mockCase=function(id){return id&&(/^(case-next-|case-add-)/.test(id));};
+  state.pickups.forEach(function(it){if(mockCase(it.caseId))it.cancelledAt=it.cancelledAt||nowMs();});
+  state.drops.forEach(function(it){if(mockCase(it.caseId))it.cancelledAt=it.cancelledAt||nowMs();});
+  state.cases=state.cases.filter(function(c){return !mockCase(c.id);});
+  if(state.lastUndo&&state.lastUndo.prevCase&&mockCase(state.lastUndo.prevCase.id))state.lastUndo=null;
+}
 cleanupScrolledOut();save();
 /* 旧状態へ座標を補完（自動順序用） */
 state.pickups.forEach(function(p,i){if(p.lat==null&&MOCK.pickups[i]){p.lat=MOCK.pickups[i].lat;p.lng=MOCK.pickups[i].lng;}});
@@ -849,7 +859,7 @@ function cleanupScrolledOut(){
   state.pickups.forEach(function(p,i){
     if(p.doneAt&&!p.scrolledOutAt){
       var ds=dropsPairedTo(i);
-      if(ds.length&&ds.every(function(di){return state.drops[di].doneAt||state.drops[di].cancelledAt;}))
+      if(ds.every(function(di){return state.drops[di].doneAt||state.drops[di].cancelledAt;}))
         p.scrolledOutAt=p.doneAt;
     }
   });
@@ -1071,13 +1081,16 @@ function snapshotForUndo(label,ids,caseObj){
 var undoBarKey=null,undoBarTimer=null;
 function renderUndo(){
   var bar=document.getElementById('undo-bar'),msg=document.getElementById('undo-msg');
-  if(!state.lastUndo){bar.className='undo-bar';undoBarKey=null;return;}
+  if(state.lastUndo&&nowMs()-(state.lastUndo.at||0)>8000){
+    state.lastUndo=null;save();}
+  if(!state.lastUndo){bar.className='undo-bar';undoBarKey=null;
+    if(undoBarTimer){clearTimeout(undoBarTimer);undoBarTimer=null;}return;}
   var key=state.lastUndo.label+'@'+state.lastUndo.at;
   if(key===undoBarKey)return; /* 自動で隠れた後は再表示しない（済みチップから取り消し可） */
   undoBarKey=key;
   msg.textContent=state.lastUndo.label;bar.className='undo-bar show';
   if(undoBarTimer)clearTimeout(undoBarTimer);
-  undoBarTimer=setTimeout(function(){bar.className='undo-bar';},8000);
+  undoBarTimer=setTimeout(function(){bar.className='undo-bar';state.lastUndo=null;save();renderProgress();},8000);
 }
 function finalizeScrollOut(){
   if(!pendingScrollOut)return;
@@ -1165,7 +1178,10 @@ function undoLast(){
 }
 document.getElementById('btn-undo').addEventListener('click',undoLast);
 document.getElementById('btn-undo-close').addEventListener('click',function(){
-  state.lastUndo=null;save();renderUndo();
+  state.lastUndo=null;save();
+  document.getElementById('undo-bar').className='undo-bar';undoBarKey=null;
+  if(undoBarTimer){clearTimeout(undoBarTimer);undoBarTimer=null;}
+  renderProgress();
 });
 
 /* ドラッグ並べ替え: ハンドルを掴んで上下。行ピッチ70px（64+gap6）の固定スロットへ他行が寄る。
@@ -1298,7 +1314,7 @@ function render(){
   btnNavi.href=ready?('shortcuts://run-shortcut?name='+encodeURIComponent('ナビタイムコピー')+'&input=text&text='+encodeURIComponent(addr)):'#';
   btnAdd.disabled=state.drops.filter(function(x){
     return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;}).length>=3||!hasActiveUndone();
-  btnCancel.disabled=!hasActiveUndone();
+  btnCancel.disabled=!steps().length;
   renderUndo();
   tick();
 }
@@ -1440,6 +1456,7 @@ btnEdCopy.addEventListener('click',function(){
    （ピック→対応ドロップの制約付き）で並べ直す。完了行は位置固定、
    スクロールアウト済みは戻らない。ドラッグでの上書きは従来通り可能。 */
 btnAdd.addEventListener('click',function(){
+  if(!MOCK_MODE)return;
   finalizeScrollOut();
   var active=state.drops.filter(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;}).length;
   var cur=currentStep();
@@ -1482,6 +1499,7 @@ btnAdd.addEventListener('click',function(){
    タイマーは現在時刻から再始動し、済み件数は継続する。 */
 var btnNext=document.getElementById('btn-next');
 btnNext.addEventListener('click',function(){
+  if(!MOCK_MODE)return;
   finalizeScrollOut();
   var n=state.cases.length;
   var store=MOCK.pickups[n%MOCK.pickups.length],drop=MOCK.drops[n%MOCK.drops.length];
@@ -1501,7 +1519,7 @@ btnNext.addEventListener('click',function(){
 });
 var cancelArmUntil=0;
 btnCancel.addEventListener('click',function(){
-  if(!hasActiveUndone())return;
+  if(!steps().length)return;
   if(nowMs()>cancelArmUntil){
     cancelArmUntil=nowMs()+3000;btnCancel.textContent='本当にキャンセル？';btnCancel.className='confirm';
     setTimeout(function(){if(nowMs()>cancelArmUntil){btnCancel.textContent='キャンセル';btnCancel.className='';}},3100);
@@ -1509,10 +1527,11 @@ btnCancel.addEventListener('click',function(){
   }
   cancelArmUntil=0;
   finalizeScrollOut();
-  var cur=currentStep();if(!cur)return;
+  var cur=currentStep()||steps()[0];if(!cur)return;
   var pIdx=cur.kind==='P'?cur.idx:pairedPickupIdx(cur.idx);
   var ids=['P'+pIdx].concat(dropsPairedTo(pIdx).map(function(di){return 'D'+di;}))
-    .filter(function(id){var it=itemById(id);return it&&!it.doneAt&&!it.cancelledAt&&!it.scrolledOutAt;});
+    .filter(function(id){var it=itemById(id);return it&&!it.cancelledAt&&!it.scrolledOutAt;});
+  if(state.sequence.indexOf('P'+pIdx)<0)ids=[cur.id];
   var caseObj=findCaseForPickup(pIdx)||(cur.kind==='D'?findCaseForDrop(cur.idx):null);
   var undo=snapshotForUndo(displayLabel('P'+pIdx)+'の案件をキャンセル',ids,caseObj);
   if(caseObj)caseObj.status='cancelled';
@@ -1651,6 +1670,13 @@ document.getElementById('btn-cases').addEventListener('click',function(){renderC
 document.getElementById('cases-close').addEventListener('click',function(){elCases.className='editor';render();});
 
 if(MOCK_MODE)document.getElementById('scenario').style.display='';
+else{btnAdd.style.display='none';document.getElementById('btn-next').style.display='none';
+  document.getElementById('btn-reset').style.display='';}
+document.getElementById('btn-reset').addEventListener('click',function(){
+  if(confirm('ハブの表示状態をリセットする？（案件リストのステータスはサーバー側に残る）')){
+    try{localStorage.removeItem(LS_STATE);localStorage.removeItem(LS_QUEUE);}catch(e){}
+    location.replace(location.pathname);}
+});
 
 /* クエスト進捗（api_questState、30秒更新） */
 
@@ -1679,7 +1705,8 @@ function renderQuests(){renderPace();
   var show=questData.filter(function(q){return !q.end||Date.parse(q.end)>now-3600000;});
   if(!show.length){body.innerHTML='<div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div>';}
   else body.innerHTML=show.map(function(q){
-    var pct=q.totalCount?Math.min(100,Math.round(q.progress/q.totalCount*100)):0;
+    var prog=Math.min(q.progress||0,q.totalCount||0);
+    var pct=q.totalCount?Math.min(100,Math.round(prog/q.totalCount*100)):0;
     var next=q.nextTier?('次段まであと<b>'+q.nextTier.remaining+'件</b>で'+fmtYen(q.nextTier.amount)
       +'（限界'+fmtYen(q.marginalPerDelivery)+'/件）'):'<b>全段達成見込み</b>';
     var end=q.end?(' 〜'+fmtTime(Date.parse(q.end))):'';
@@ -1695,13 +1722,13 @@ function renderQuests(){renderPace();
         +' ・ 現在 '+curRate.toFixed(1)+'件/時 ・ 次段到達見込み '+proj+'（推定）';
     }
     return '<div class="quest-row"><b>'+escapeHtml(q.label)+'</b>'+end+'<br>'
-      +q.progress+'/'+q.totalCount+'件 ・ 獲得見込み'+fmtYen(q.earned)+'／'+fmtYen(q.totalAmount)
+       +prog+'/'+q.totalCount+'件 ・ 獲得見込み'+fmtYen(q.earned)+'／'+fmtYen(q.totalAmount)
       +' ・ '+fmtYen(q.valuePerDelivery)+'/件<br>'+next+paceLine+'</div>'
       +'<div class="quest-bar"><i style="width:'+pct+'%"></i></div>';
   }).join('');
   var list=document.getElementById('q-list');
   if(list)list.innerHTML=questData.map(function(q){
-    return '<div class="quest-row">'+escapeHtml(q.label)+' '+q.progress+'/'+q.totalCount+'件 '
+    return '<div class="quest-row">'+escapeHtml(q.label)+' '+Math.min(q.progress||0,q.totalCount||0)+'/'+q.totalCount+'件 '
       +'<button type="button" class="qdel" data-qdel="'+q.id+'">削除</button></div>';}).join('');
   list&&list.querySelectorAll('[data-qdel]').forEach(function(b){
     b.addEventListener('click',function(){
