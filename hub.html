@@ -480,6 +480,9 @@ button:disabled{opacity:.35;}
 .quest-bar{height:8px;border-radius:999px;background:var(--border);overflow:hidden;}
 .quest-bar i{display:block;height:100%;background:var(--primary);border-radius:999px;}
 .quest-empty{font-size:13px;color:var(--muted-foreground);}
+.quest-ops{display:flex;gap:var(--s2);}
+.quest-ops button{min-height:44px;padding:0 var(--s3);border:none;border-radius:var(--r-s);background:var(--tint-bg,var(--border));color:var(--primary);font-size:13px;font-weight:600;}
+.quest-ops button.qdel2{color:var(--danger,#c81e1e);}
 .qform{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s3);}
 .qform label{font-size:13px;font-weight:600;color:var(--muted-foreground);display:flex;flex-direction:column;gap:var(--s1);}
 .qform input,.qform select{min-height:48px;font-size:16px;padding:0 var(--s3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--card);color:inherit;}
@@ -550,7 +553,8 @@ button:disabled{opacity:.35;}
       <label>開始<input id="q-start" type="datetime-local"></label>
       <label>終了<input id="q-end" type="datetime-local"></label>
       <label>段（件数:金額をカンマ区切り）<input id="q-tiers" type="text" placeholder="例: 6:1070,3:1140,3:1150"></label>
-      <label>既達成件数（履歴外の分）<input id="q-base" type="number" min="0" value="0"></label>
+      <label>現在の進捗件数（累計・未完了は含めない）<input id="q-base" type="number" min="0" value="0"></label>
+      <input id="q-id" type="hidden" value="">
       <button type="button" class="qsave" id="q-save">保存して反映</button>
       <div id="q-list"></div>
       <div class="ed-note">進捗は受諾/済み案件からの推定。確定は本人の件数・リザルト優先。クエスト画面キャプチャでも取り込める</div>
@@ -1699,17 +1703,36 @@ function renderPace(){
 
 var questData=[];
 function fmtYen(n){return '¥'+Number(n||0).toLocaleString();}
+function fmtDateTime(ms){var d=new Date(ms);return (d.getMonth()+1)+'/'+d.getDate()+' '+fmtTime(ms).slice(0,5);}
+function toLocalInput(iso){if(!iso)return '';var d=new Date(iso);
+  function p(n){return ('0'+n).slice(-2);}
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+function editQuest(id){
+  var q=questData.filter(function(x){return x.id===id;})[0];if(!q)return;
+  document.getElementById('q-id').value=q.id;
+  document.getElementById('q-type').value=q.type||'peak';
+  document.getElementById('q-label').value=q.label||'';
+  document.getElementById('q-start').value=toLocalInput(q.start);
+  document.getElementById('q-end').value=toLocalInput(q.end);
+  document.getElementById('q-tiers').value=(q.tiers||[]).map(function(t){return t.count+':'+t.amount;}).join(',');
+  document.getElementById('q-base').value=Math.min(q.progress||0,q.totalCount||0);
+  document.getElementById('quest-sheet').className='editor open';
+}
 function renderQuests(){renderPace();
   var body=document.getElementById('quest-body');if(!body)return;
   var now=nowMs();
-  var show=questData.filter(function(q){return !q.end||Date.parse(q.end)>now-3600000;});
+  var show=questData.filter(function(q){
+    if(q.end)return Date.parse(q.end)>now;
+    if(q.type!=='cross'&&q.enteredAt)return now-Date.parse(q.enteredAt)<5*3600000;
+    return true;});
   if(!show.length){body.innerHTML='<div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div>';}
   else body.innerHTML=show.map(function(q){
     var prog=Math.min(q.progress||0,q.totalCount||0);
     var pct=q.totalCount?Math.min(100,Math.round(prog/q.totalCount*100)):0;
     var next=q.nextTier?('次段まであと<b>'+q.nextTier.remaining+'件</b>で'+fmtYen(q.nextTier.amount)
       +'（限界'+fmtYen(q.marginalPerDelivery)+'/件）'):'<b>全段達成見込み</b>';
-    var end=q.end?(' 〜'+fmtTime(Date.parse(q.end))):'';
+    var end=q.end?(' 〜'+fmtDateTime(Date.parse(q.end)))
+      :(q.enteredAt?(' （期間不明・'+fmtDateTime(Date.parse(q.enteredAt))+'取り込み）'):'');
     var paceLine='';
     if(q.nextTier&&q.end){
       var remainMs=Date.parse(q.end)-now;
@@ -1724,8 +1747,15 @@ function renderQuests(){renderPace();
     return '<div class="quest-row"><b>'+escapeHtml(q.label)+'</b>'+end+'<br>'
        +prog+'/'+q.totalCount+'件 ・ 獲得見込み'+fmtYen(q.earned)+'／'+fmtYen(q.totalAmount)
       +' ・ '+fmtYen(q.valuePerDelivery)+'/件<br>'+next+paceLine+'</div>'
-      +'<div class="quest-bar"><i style="width:'+pct+'%"></i></div>';
+      +'<div class="quest-bar"><i style="width:'+pct+'%"></i></div>'
+      +'<div class="quest-ops"><button type="button" data-qedit="'+q.id+'">修正</button>'
+      +'<button type="button" class="qdel2" data-qdel="'+q.id+'">削除</button></div>';
   }).join('');
+  body.querySelectorAll('[data-qdel]').forEach(function(b){
+    b.addEventListener('click',function(){
+      callApi('deleteQuest',[b.getAttribute('data-qdel')]).then(fetchQuests);});});
+  body.querySelectorAll('[data-qedit]').forEach(function(b){
+    b.addEventListener('click',function(){editQuest(b.getAttribute('data-qedit'));});});
   var list=document.getElementById('q-list');
   if(list)list.innerHTML=questData.map(function(q){
     return '<div class="quest-row">'+escapeHtml(q.label)+' '+Math.min(q.progress||0,q.totalCount||0)+'/'+q.totalCount+'件 '
@@ -1746,6 +1776,7 @@ function fetchQuests(){
   }).catch(function(){questsLoading=false;});
 }
 document.getElementById('btn-quest').addEventListener('click',function(){
+  document.getElementById('q-id').value='';
   document.getElementById('quest-sheet').className='editor open';fetchQuests();});
 document.getElementById('quest-close').addEventListener('click',function(){
   document.getElementById('quest-sheet').className='editor';});
@@ -1755,10 +1786,11 @@ document.getElementById('q-save').addEventListener('click',function(){
   }).filter(Boolean);
   if(!tiers.length){setStatus('段の形式が違うよ（例: 6:1070,3:1140,3:1150）');return;}
   var sv=document.getElementById('q-start').value,ev=document.getElementById('q-end').value;
-  var q={type:document.getElementById('q-type').value,
+  var q={id:document.getElementById('q-id').value||undefined,
+    type:document.getElementById('q-type').value,
     label:document.getElementById('q-label').value||'クエスト',
     start:sv?new Date(sv).toISOString():null,end:ev?new Date(ev).toISOString():null,
-    tiers:tiers,baseCount:+document.getElementById('q-base').value||0,source:'manual'};
+    tiers:tiers,baseCount:0,capturedProgress:+document.getElementById('q-base').value||0,source:'manual'};
   callApi('setQuest',[q]).then(function(res){
     if(res&&res.status==='ok'){setStatus('クエスト反映：'+q.label);
       document.getElementById('quest-sheet').className='editor';fetchQuests();}

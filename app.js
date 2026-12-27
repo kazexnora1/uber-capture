@@ -2014,6 +2014,16 @@
   parseQuestText_: function (text) {
     var t = String(text || '').replace(/[０-９]/g, function (c) { return '0123456789'['０１２３４５６７８９'.indexOf(c)]; })
       .replace(/,/g, '');
+    // 「あと4回で¥860」のような残り表示は段ではない。先に抜いて進捗推定に回し、
+    // 段抽出の対象から外す（2026-12-27 跨ぎ4-30-10誤読の修正）。
+    var remaining = null;
+    t = t.replace(/(?:あと|残り|後)\s*(\d{1,3})\s*(?:回|件)[^¥\d]{0,16}¥\s*(\d{2,6})/g,
+      function (s, c, a) { remaining = { count: +c, amount: +a }; return ' '; });
+    t = t.replace(/¥\s*(\d{2,6})[^¥\d]{0,16}(?:あと|残り|後)\s*(\d{1,3})\s*(?:回|件)/g,
+      function (s, a, c) { remaining = { count: +c, amount: +a }; return ' '; });
+    // 金額が離れている「後4回」単独表記も段抽出から外す
+    t = t.replace(/(?:あと|残り|後)\s*(\d{1,3})\s*(?:回|件)/g,
+      function (s, c) { if (!remaining) remaining = { count: +c, amount: null }; return ' '; });
     // 段: 「3回の配達で¥320」「¥320 ... 3回」等の近接ペアを拾う
     var tiersA = [], tiersB = [], seenA = {}, seenB = {}, m;
     var re1 = /(\d{1,3})\s*回[^¥\d]{0,24}¥\s*(\d{2,6})/g;
@@ -2037,16 +2047,24 @@
       var prev = 0;
       tiers = tiers.map(function (x) { var d = x.count - prev; prev = x.count; return { count: d, amount: x.amount }; });
     }
-    // 期間: 日付＋時刻範囲 or 時刻範囲のみ（今日）
+    // 期間: 日付＋時刻範囲 or 時刻範囲のみ（今日）。午前/午後・曜日・スラッシュ日付に対応
     var now = new Date(), start = null, end = null;
-    var dm = t.match(/(\d{1,2})月(\d{1,2})日[^0-9]{0,8}(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(?:(\d{1,2})月(\d{1,2})日[^0-9]{0,8})?(\d{1,2}):(\d{2})/);
-    var y = now.getFullYear();
+    var tw = t.replace(/[（(][日月火水木金土][）)]/g, ' ')
+      .replace(/午前\s*(\d{1,2}):(\d{2})/g, function (s, h, mi) { return (+h % 12) + ':' + mi; })
+      .replace(/午後\s*(\d{1,2}):(\d{2})/g, function (s, h, mi) { return (+h % 12 + 12) + ':' + mi; });
+    var dm = tw.match(/(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(?:(?:\d{4}[\/年])?(\d{1,2})[\/月](\d{1,2})日?\s*)?(\d{1,2}):(\d{2})/);
+    var y = new Date(now.getTime() + 9 * 3600000).getUTCFullYear();
     if (dm) {
       start = new Date(Date.UTC(y, +dm[1] - 1, +dm[2], +dm[3] - 9, +dm[4]));
       end = new Date(Date.UTC(y, dm[5] ? +dm[5] - 1 : +dm[1] - 1, dm[6] ? +dm[6] : +dm[2], +dm[7] - 9, +dm[8]));
       if (end < start) end = new Date(end.getTime() + 86400000);
+      // 年跨ぎ（12月取り込みで1月終了など）
+      if (end.getTime() < now.getTime() - 86400000 * 180) {
+        start = new Date(start.getTime() + 86400000 * 365);
+        end = new Date(end.getTime() + 86400000 * 365);
+      }
     } else {
-      var tm = t.match(/(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(\d{1,2}):(\d{2})/);
+      var tm = tw.match(/(\d{1,2}):(\d{2})\s*[〜~\-–—]\s*(\d{1,2}):(\d{2})/);
       if (tm) {
         var jst = new Date(now.getTime() + 9 * 3600000);
         start = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate(), +tm[1] - 9, +tm[2]));
@@ -2057,9 +2075,33 @@
     var totalCount = tiers.reduce(function (a, x) { return a + x.count; }, 0);
     var type = /雨/.test(t) ? 'rain' : (totalCount >= 30 ? 'cross' : 'peak');
     var label = type === 'rain' ? '雨クエスト' : (type === 'cross' ? '跨ぎクエスト' : 'ピーククエスト');
+    // 進捗: 「36/40」表記、または残り表示から逆算（残りが付く段を金額で特定）
+    var capturedProgress = null;
+    // 段ごとの進捗表記（例: 30/30、6/10）の分子合計が累計進捗（36/40）
+    var fracs = [], fm, fre = /(\d{1,3})\s*\/\s*(\d{1,3})/g;
+    while ((fm = fre.exec(t))) fracs.push({ n: +fm[1], d: +fm[2] });
+    var tierCounts = tiers.map(function (x) { return x.count; });
+    var fracMatch = fracs.filter(function (f) { return tierCounts.indexOf(f.d) >= 0 && f.n <= f.d; });
+    if (fracMatch.length && fracMatch.length <= tiers.length) {
+      capturedProgress = fracMatch.reduce(function (a, f) { return a + f.n; }, 0);
+    }
+    var pm = t.match(/(\d{1,3})\s*\/\s*(\d{1,3})\s*(?:回|件)?/);
+    if (capturedProgress == null && pm && +pm[2] === totalCount && +pm[1] <= totalCount) capturedProgress = +pm[1];
+    if (capturedProgress == null && remaining) {
+      var acc2 = 0;
+      for (var i2 = 0; i2 < tiers.length; i2++) {
+        if (tiers[i2].amount === remaining.amount && remaining.count <= tiers[i2].count) {
+          capturedProgress = acc2 + tiers[i2].count - remaining.count;
+        }
+        acc2 += tiers[i2].count;
+      }
+      if (capturedProgress == null && remaining.amount == null && remaining.count <= totalCount) {
+        capturedProgress = totalCount - remaining.count;
+      }
+    }
     return { type: type, label: label + ' ' + tiers.map(function (x) { return x.count; }).join('-'),
       start: start ? start.toISOString() : null, end: end ? end.toISOString() : null,
-      tiers: tiers, baseCount: 0, source: 'capture' };
+      tiers: tiers, baseCount: 0, capturedProgress: capturedProgress, source: 'capture' };
   },
 
   saveQuest_: function (q) {
@@ -2070,10 +2112,14 @@
       if (!data.quests) data.quests = [];
       q.id = q.id || ('q' + Date.now());
       q.enteredAt = new Date().toISOString();
-      // 同じ期間・同じ段構成は上書き（再キャプチャで二重登録しない）
-      var key = [q.type, q.start, q.end, JSON.stringify(q.tiers)].join('|');
+      // 取り込みは同種クエストを置き換える（古いピークが残らないように）。
+      // 雨は二重クエストがあり得るので同種でも残す。期限切れもここで掃除。
+      var nowMs2 = Date.now();
       data.quests = data.quests.filter(function (x) {
-        return [x.type, x.start, x.end, JSON.stringify(x.tiers)].join('|') !== key && x.id !== q.id;
+        if (x.id === q.id) return false;
+        if (x.end && Date.parse(x.end) < nowMs2) return false;
+        if (q.type !== 'rain' && x.type === q.type) return false;
+        return true;
       });
       data.quests.unshift(q);
       data.quests = data.quests.slice(0, 20);
@@ -2088,6 +2134,8 @@
     q.type = q.type || 'peak';
     q.label = q.label || q.type;
     q.baseCount = Math.max(0, parseInt(q.baseCount, 10) || 0);
+    q.capturedProgress = (q.capturedProgress == null || q.capturedProgress === '')
+      ? null : Math.max(0, parseInt(q.capturedProgress, 10) || 0);
     q.source = q.source || 'manual';
     var saved = this.saveQuest_(q);
     return { status: 'ok', quest: saved };
@@ -2104,9 +2152,16 @@
     var data = this.readJson(this.QUESTS_FILE, { quests: [] });
     var history = this.readJson(this.HISTORY_FILE, []);
     var self = this, now = Date.now();
-    var quests = (data.quests || []).map(function (q) {
+    var quests = (data.quests || []).filter(function (q) {
+      // 期限切れは返さない。期間不明のピーク/雨は取り込みから5時間で失効
+      // （ピーク窓は最大4.5時間）。跨ぎは期間不明でも残す（手動削除可）。
+      if (q.end) return Date.parse(q.end) > now;
+      if (q.type !== 'cross' && q.enteredAt) return now - Date.parse(q.enteredAt) < 5 * 3600000;
+      return true;
+    }).map(function (q) {
       var startMs = q.start ? Date.parse(q.start) : null;
       var endMs = q.end ? Date.parse(q.end) : null;
+      var enteredMs = q.enteredAt ? Date.parse(q.enteredAt) : null;
       var inWindow = history.filter(function (h) {
         if (['受けた', '済み'].indexOf(h.decision || '') < 0 && !h.doneAt) return false;
         var d = self.parseStampSec_(h.reqAt || '') || self.parseStamp(h.ts || '');
@@ -2114,7 +2169,20 @@
         var ms = d.getTime();
         return (startMs == null || ms >= startMs) && (endMs == null || ms <= endMs);
       }).length;
-      var progress = (q.baseCount || 0) + inWindow;
+      var progress;
+      if (q.capturedProgress != null) {
+        // 取り込み時点の累計＋その後の完了分のみ（未完了の配達は反映されない）
+        var sinceCapture = history.filter(function (h) {
+          if ((h.decision || '') !== '済み' && !h.doneAt) return false;
+          var d = self.parseStampSec_(h.reqAt || '') || self.parseStamp(h.ts || '');
+          if (!d) return false;
+          var ms = d.getTime();
+          return (enteredMs == null || ms > enteredMs) && (endMs == null || ms <= endMs);
+        }).length;
+        progress = q.capturedProgress + sinceCapture;
+      } else {
+        progress = (q.baseCount || 0) + inWindow;
+      }
       var totalCount = q.tiers.reduce(function (a, t) { return a + t.count; }, 0);
       var totalAmount = q.tiers.reduce(function (a, t) { return a + t.amount; }, 0);
       var acc = 0, earned = 0, nextTier = null;
@@ -2123,7 +2191,8 @@
         else { nextTier = { index: i, remaining: acc + q.tiers[i].count - progress, amount: q.tiers[i].amount }; break; }
       }
       return { id: q.id, type: q.type, label: q.label, start: q.start, end: q.end,
-        tiers: q.tiers, baseCount: q.baseCount || 0, source: q.source, enteredAt: q.enteredAt,
+        tiers: q.tiers, baseCount: q.baseCount || 0, capturedProgress: q.capturedProgress,
+        source: q.source, enteredAt: q.enteredAt,
         active: (startMs == null || now >= startMs) && (endMs == null || now <= endMs),
         progress: progress, totalCount: totalCount, totalAmount: totalAmount,
         earned: earned, nextTier: nextTier,
