@@ -514,7 +514,7 @@ button:disabled{opacity:.35;}
       <button type="button" class="ed-close" id="cases-close">戻る</button>
     </div>
     <div class="case-list" id="case-list"></div>
-    <div class="ed-note">受にするとメイン画面へpd追加、済み/キャンセル/拒/テスト/未設定にすると行を外す</div>
+    <div class="ed-note">直近の受諾案件は開いた時点で自動追加。受にするとメイン画面へpd追加、済み/キャンセル/拒/テスト/未設定にすると行を外す</div>
   </div>
 </div>
 
@@ -714,18 +714,29 @@ function fetchCases(){
         returnMin:c.returnMin,lat:null,lng:null,
         price:c.price,offeredMin:c.offeredMin||0,effHourly:c.effHourly,
         additional:!!c.additional,multiplier:c.multiplier||1,
-        status:pending[c.id]||c.status||'unset',
+        /* ハブ上で完了/キャンセルした案件はサーバー側が「受けた」のままでも
+           ローカルの終端状態を優先し、再読込で復活させない */
+        status:pending[c.id]||
+          ((old&&(old.status==='completed'||old.status==='cancelled')&&c.status==='accepted')
+            ?old.status:(c.status||'unset')),
         linkedIds:old?old.linkedIds:null,origin:old?old.origin:null};
     });
-    /* 初回取得で見えた案件は自動追加しない。次回以降に新しく現れた
-       受諾済み案件（ショートカットで受けた直後）だけメインへ自動追加 */
-    var seen=state.seenCaseIds||null;
-    var added=[];
-    if(seen){
-      state.cases.slice().reverse().forEach(function(c){
-        if(seen.indexOf(c.id)<0&&c.status==='accepted'&&!c.linkedIds)added.push(c);
+    /* 開いた時点（初回取得）も含め、直近で未完了らしい受諾案件を
+       古い順にメインへ自動追加する。済み/キャンセル、既に連携済み、
+       完了・取消行が残っている案件は追加しない。完了済みなのに
+       サーバー側が「受けた」のままの古い案件を復活させないよう、
+       受信から2時間以内かつ提示分+30分以内のものだけを対象にする。 */
+    var now=nowMs(),rowCaseIds={},added=[];
+    state.pickups.concat(state.drops).forEach(function(it){
+      if(it&&it.caseId)rowCaseIds[it.caseId]=true;});
+    state.cases.slice().sort(function(a,b){return (a.at||0)-(b.at||0);})
+      .forEach(function(c){
+        if(c.status!=='accepted'||c.linkedIds||rowCaseIds[c.id]||!c.at)return;
+        var ageMs=now-c.at;
+        if(ageMs<-5*60000||ageMs>2*60*60000)return;
+        if(ageMs>((c.offeredMin||0)+30)*60000)return;
+        added.push(c);
       });
-    }
     state.seenCaseIds=state.cases.map(function(c){return c.id;});
     added.forEach(function(c){appendCaseRows(c);if(c.effHourly!=null)state.effHourly=c.effHourly;});
     save();renderCases();if(added.length)render();
