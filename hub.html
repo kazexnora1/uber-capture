@@ -494,6 +494,7 @@ button:disabled{opacity:.35;}
   </div>
   <div class="quest-panel" id="quest-panel" aria-label="クエスト進捗">
     <div class="quest-head"><span class="qt">クエスト</span><button type="button" id="btn-quest">取り込み／手入力</button></div>
+    <div class="quest-row" id="quest-pace"></div>
     <div id="quest-body"><div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div></div>
   </div>
   <div class="progress" id="progress" aria-label="配達の進捗"></div>
@@ -1652,9 +1653,27 @@ document.getElementById('cases-close').addEventListener('click',function(){elCas
 if(MOCK_MODE)document.getElementById('scenario').style.display='';
 
 /* クエスト進捗（api_questState、30秒更新） */
+
+/* 現在ペース: ブロック開始からの済み件/時と、直近60分の受諾件/時（推定） */
+function paceInfo(){
+  var now=nowMs(),done=completedCount();
+  var started=state.sessionStartedAt||state.acceptedAt||now;
+  var hours=Math.max(0.05,(now-started)/3600000);
+  var blockRate=done/hours;
+  var recent=state.cases.filter(function(c){
+    return (c.status==='accepted'||c.status==='completed')&&c.at&&now-c.at<=3600000;}).length;
+  return {done:done,blockRate:blockRate,recentRate:recent,hours:hours};
+}
+function renderPace(){
+  var el=document.getElementById('quest-pace');if(!el)return;
+  var pi=paceInfo();
+  el.innerHTML='現在ペース <b>'+pi.blockRate.toFixed(1)+'件/時</b>（済み'+pi.done+'件／'
+    +pi.hours.toFixed(1)+'時間・推定） ・ 直近60分 受諾'+pi.recentRate+'件';
+}
+
 var questData=[];
 function fmtYen(n){return '¥'+Number(n||0).toLocaleString();}
-function renderQuests(){
+function renderQuests(){renderPace();
   var body=document.getElementById('quest-body');if(!body)return;
   var now=nowMs();
   var show=questData.filter(function(q){return !q.end||Date.parse(q.end)>now-3600000;});
@@ -1664,9 +1683,20 @@ function renderQuests(){
     var next=q.nextTier?('次段まであと<b>'+q.nextTier.remaining+'件</b>で'+fmtYen(q.nextTier.amount)
       +'（限界'+fmtYen(q.marginalPerDelivery)+'/件）'):'<b>全段達成見込み</b>';
     var end=q.end?(' 〜'+fmtTime(Date.parse(q.end))):'';
+    var paceLine='';
+    if(q.nextTier&&q.end){
+      var remainMs=Date.parse(q.end)-now;
+      var reqRate=remainMs>0?q.nextTier.remaining/(remainMs/3600000):Infinity;
+      var startMs=q.start?Date.parse(q.start):null;
+      var elapsedH=startMs?Math.max(0.05,(now-startMs)/3600000):0;
+      var curRate=elapsedH?q.progress/elapsedH:0;
+      var proj=curRate>0?fmtTime(now+q.nextTier.remaining/curRate*3600000):'--';
+      paceLine='<br>必要ペース <b>'+(isFinite(reqRate)?reqRate.toFixed(1):'∞')+'件/時</b>'
+        +' ・ 現在 '+curRate.toFixed(1)+'件/時 ・ 次段到達見込み '+proj+'（推定）';
+    }
     return '<div class="quest-row"><b>'+escapeHtml(q.label)+'</b>'+end+'<br>'
       +q.progress+'/'+q.totalCount+'件 ・ 獲得見込み'+fmtYen(q.earned)+'／'+fmtYen(q.totalAmount)
-      +' ・ '+fmtYen(q.valuePerDelivery)+'/件<br>'+next+'</div>'
+      +' ・ '+fmtYen(q.valuePerDelivery)+'/件<br>'+next+paceLine+'</div>'
       +'<div class="quest-bar"><i style="width:'+pct+'%"></i></div>';
   }).join('');
   var list=document.getElementById('q-list');
@@ -1709,6 +1739,6 @@ document.getElementById('q-save').addEventListener('click',function(){
   }).catch(function(){setStatus('クエスト保存失敗（オフライン？）');});
 });
 
-render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);
+render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);setInterval(renderPace,30000);
 setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();}},30000);
 </script></body></html>
