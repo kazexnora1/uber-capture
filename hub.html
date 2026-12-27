@@ -647,8 +647,12 @@ var elStatus=document.getElementById('status');
 function setStatus(msg){elStatus.textContent=msg||(queue.length?('ステータス未送信 '+queue.length+'件（再送待ち）'):(MOCK_MODE?'モック表示中':'送信済み'));}
 var DECISION_JA={accepted:'受けた',declined:'蹴った',unset:'未設定',test:'テスト',cancelled:'キャンセル',completed:'済み'};
 function callApi(action,args){
-  return fetch(API_URL,{method:'POST',body:JSON.stringify({action:action,args:args})})
-    .then(function(r){return r.json();});
+  var ctl=('AbortController' in window)?new AbortController():null;
+  var timer=ctl?setTimeout(function(){ctl.abort();},25000):null;
+  return fetch(API_URL,{method:'POST',body:JSON.stringify({action:action,args:args}),
+      signal:ctl?ctl.signal:undefined})
+    .then(function(r){if(timer)clearTimeout(timer);return r.json();})
+    .catch(function(e){if(timer)clearTimeout(timer);throw e;});
 }
 function postEvent(type,extra){
   /* 段階1でサーバーへ送るのは案件ステータスのみ。完了/並べ替え等は
@@ -656,6 +660,7 @@ function postEvent(type,extra){
      キャプチャとして誤処理されるため送らない）。 */
   if(type!=='case_status'||MOCK_MODE)return;
   var ev={type:type,caseId:extra.caseId,to:extra.to,eventAt:new Date(nowMs()).toISOString()};
+  queue=queue.filter(function(q){return q.caseId!==ev.caseId;});
   queue.push(ev);saveJSON(LS_QUEUE,queue);flushQueue();
 }
 var flushing=false;
@@ -668,7 +673,9 @@ function flushQueue(){
   callApi('setDecision',[ev.caseId,DECISION_JA[ev.to]||'未設定'])
     .then(function(res){
       flushing=false;
-      if(res&&res.status==='ok'){queue.shift();saveJSON(LS_QUEUE,queue);flushQueue();}
+      if(res&&(res.status==='ok'||res.status==='notfound'||res.status==='error')){
+        /* notfound/errorは再送しても直らないので捨てて次へ（先頭詰まり防止） */
+        queue.shift();saveJSON(LS_QUEUE,queue);flushQueue();}
       else setStatus('ステータス送信失敗（保持中）: '+((res&&res.status)||'応答なし'));
     })
     .catch(function(){flushing=false;setStatus('送信失敗 '+queue.length+'件保持（復帰/再読込で再送）');});
@@ -696,8 +703,20 @@ function fetchCases(){
         status:pending[c.id]||c.status||'unset',
         linkedIds:old?old.linkedIds:null,origin:old?old.origin:null};
     });
-    save();renderCases();
-    setStatus('案件リスト更新 '+fmtTime(nowMs())+(queue.length?'（未送信'+queue.length+'件）':''));
+    /* 初回取得で見えた案件は自動追加しない。次回以降に新しく現れた
+       受諾済み案件（ショートカットで受けた直後）だけメインへ自動追加 */
+    var seen=state.seenCaseIds||null;
+    var added=[];
+    if(seen){
+      state.cases.slice().reverse().forEach(function(c){
+        if(seen.indexOf(c.id)<0&&c.status==='accepted'&&!c.linkedIds)added.push(c);
+      });
+    }
+    state.seenCaseIds=state.cases.map(function(c){return c.id;});
+    added.forEach(function(c){appendCaseRows(c);if(c.effHourly!=null)state.effHourly=c.effHourly;});
+    save();renderCases();if(added.length)render();
+    setStatus('案件リスト更新 '+fmtTime(nowMs())+(queue.length?'（未送信'+queue.length+'件）':'')
+      +(added.length?' ・ 受諾案件を'+added.length+'件追加':''));
   }).catch(function(){casesLoading=false;setStatus('案件取得失敗（オフライン？既存表示のまま）');});
 }
 window.addEventListener('online',flushQueue);
@@ -1446,7 +1465,17 @@ function removeCaseRows(c){
   c.linkedIds=null;
 }
 function setCaseStatus(c,status){
-  if(c.status===status)return;
+  if(c.status===status){
+    /* ショートカット側で既に「受けた」になっている案件は、受タップで
+       メインへ追加する（ステータス変更ではないのでサーバー送信なし） */
+    if(status==='accepted'&&!c.linkedIds){
+      appendCaseRows(c);
+      if(c.effHourly!=null)state.effHourly=c.effHourly;
+      save();render();renderCases();
+      setStatus('メインに追加: '+c.store+' → '+c.city+c.town+c.chome);
+    }
+    return;
+  }
   finalizeScrollOut();
   var was=c.status;c.status=status;
   if(status==='accepted'&&c.linkedIds&&was==='completed'){
@@ -1526,4 +1555,5 @@ document.getElementById('cases-close').addEventListener('click',function(){elCas
 
 if(MOCK_MODE)document.getElementById('scenario').style.display='';
 render();flushQueue();fetchCases();setInterval(tick,250);
+setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();}},30000);
 </script></body></html>
