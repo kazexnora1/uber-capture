@@ -2207,28 +2207,43 @@
 
   /* ---------- オンライン状態（2026-12-28） ----------
      キャプチャ到着で自動オンライン（appendHistoryから）。手動トグルと
-     20分無音確認はハブ側。区間履歴は時給分母のオフライン除外用。 */
+     20分無音確認はハブ側。区間履歴は時給分母のオフライン除外用。
+     初鳴り: 手動/URLでオンライン開始した区間は、開始後最初のキャプチャ
+     到着までの分数（firstRingLatencyMin）を記録する。キャプチャ開始の
+     区間は開始時刻自体が初鳴りなので latency は null（不明）で、
+     中央値等の集計から除外する。 */
   setOnline_: function (on, source) {
     var now = new Date();
     var data = this.readJson(this.ONLINE_FILE, { online: false, intervals: [] });
     if (!data.intervals) data.intervals = [];
+    var open = data.intervals[data.intervals.length - 1];
     if (data.online === !!on && data.updatedAt) {
+      /* オンライン中のキャプチャ = その区間の初鳴り候補 */
+      if (on && source === 'capture' && open && !open.end && !open.firstRingAt) {
+        open.firstRingAt = now.toISOString();
+        open.firstRingLatencyMin = (open.source && open.source !== 'capture')
+          ? Math.round((now.getTime() - Date.parse(open.start)) / 6000) / 10
+          : null;
+      }
       data.updatedAt = now.toISOString();
     } else {
-      if (on) data.intervals.push({ start: now.toISOString(), end: null });
-      else {
-        var open = data.intervals[data.intervals.length - 1];
-        if (open && !open.end) open.end = now.toISOString();
+      if (on) {
+        data.intervals.push({ start: now.toISOString(), end: null,
+          source: source || 'manual',
+          firstRingAt: source === 'capture' ? now.toISOString() : null,
+          firstRingLatencyMin: null });
+      } else if (open && !open.end) {
+        open.end = now.toISOString();
       }
       data.online = !!on;
       data.since = now.toISOString();
       data.updatedAt = now.toISOString();
       data.source = source || 'manual';
     }
-    var cutoff = now.getTime() - 48 * 3600000;
+    var cutoff = now.getTime() - 30 * 24 * 3600000;
     data.intervals = data.intervals.filter(function (iv) {
       return (iv.end ? Date.parse(iv.end) : now.getTime()) > cutoff;
-    }).slice(-50);
+    }).slice(-200);
     this.writeJson(this.ONLINE_FILE, data);
     return data;
   },
@@ -2236,7 +2251,8 @@
   api_setOnline: function (on, source) {
     var data = this.setOnline_(!!on, source);
     return { status: 'ok', online: data.online, since: data.since || null,
-             updatedAt: data.updatedAt || null, intervals: data.intervals };
+             updatedAt: data.updatedAt || null, source: data.source || null,
+             intervals: data.intervals };
   },
 
   api_onlineState: function () {

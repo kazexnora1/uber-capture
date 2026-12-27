@@ -508,6 +508,11 @@ button:disabled{opacity:.35;}
 .online-prompt .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 .online-prompt button{min-height:56px;border:none;border-radius:var(--r-s);font-size:16px;font-weight:700;background:var(--border);color:inherit;}
 .online-prompt button.yes{background:var(--primary);color:var(--primary-foreground);}
+/* 初鳴り（オンライン開始→最初の一件）: クエストポップアップ内 */
+.firstring{border:1.5px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px;font-size:15px;line-height:1.5;}
+.firstring .fr-title{font-weight:800;font-size:16px;}
+.firstring .fr-row{display:flex;justify-content:space-between;gap:8px;}
+.firstring .fr-sub{color:var(--muted-foreground);font-size:13px;}
 </style></head><body>
 <div class="app">
   <div class="topbar">
@@ -572,6 +577,7 @@ button:disabled{opacity:.35;}
     <div class="ed-head"><div class="ed-title">クエスト</div>
       <button type="button" class="ed-close" id="quest-close">戻る</button></div>
     <div class="qform">
+      <div class="firstring" id="firstring"></div>
       <div class="quest-row" id="quest-pace"></div>
       <div id="quest-body"><div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div></div>
       <div class="quest-head"><span class="qt">取り込み／手入力</span></div>
@@ -821,6 +827,15 @@ function fetchCases(){
     /* キャプチャ到着=自動オンライン: 新規案件、またはオフライン化より新しい案件 */
     var newest=state.cases.reduce(function(m,c){return Math.max(m,c.at||0);},0);
     var hasNew=state.cases.some(function(c){return !local[c.id]&&c.at&&now-c.at<30*60000;});
+    /* 初鳴りはポーリング時刻でなく、開始後最初のキャプチャ時刻で記録 */
+    if(onlineState().online){
+      var ivs=onlineState().intervals||[],openIv=ivs[ivs.length-1];
+      if(openIv&&!openIv.end&&!openIv.firstRingAt){
+        var firstAt=state.cases.reduce(function(m,c){
+          return (c.at&&c.at>=openIv.start&&c.status!=='test'&&(!m||c.at<m))?c.at:m;},0);
+        if(firstAt)noteFirstRing(firstAt);
+      }
+    }
     if(hasNew||(newest&&!onlineState().online&&newest>(onlineState().since||0)))
       setOnline(true,'capture');
     added.forEach(function(c){appendCaseRows(c);if(c.effHourly!=null)state.effHourly=c.effHourly;});
@@ -1725,13 +1740,74 @@ function onlineState(){
 }
 function setOnline(on,source,skipApi){
   var o=onlineState(),now=nowMs();
-  if(o.online===on){o.updatedAt=now;save();renderOnline();return;}
-  if(on){o.intervals.push({start:now,end:null});}
+  if(o.online===on){
+    if(on&&source==='capture')noteFirstRing(now);
+    o.updatedAt=now;save();renderOnline();renderFirstRing();return;}
+  if(on){o.intervals.push({start:now,end:null,source:source||'manual',
+    firstRingAt:source==='capture'?now:null,firstRingLatencyMin:null});}
   else{var open=o.intervals[o.intervals.length-1];if(open&&!open.end)open.end=now;}
-  o.online=on;o.since=now;o.updatedAt=now;
-  o.intervals=o.intervals.filter(function(iv){return (iv.end||now)>now-48*3600000;}).slice(-50);
-  save();renderOnline();renderMetrics();
+  o.online=on;o.since=now;o.updatedAt=now;o.source=source||'manual';
+  o.intervals=o.intervals.filter(function(iv){return (iv.end||now)>now-30*24*3600000;}).slice(-200);
+  save();renderOnline();renderMetrics();renderFirstRing();
   if(!skipApi&&!MOCK_MODE)callApi('setOnline',[on,source||'manual']).catch(function(){});
+}
+/* 初鳴り: 手動/URL開始の区間で、開始後最初のキャプチャ時刻を記録。
+   キャプチャ開始の区間は latency 不明（null）のまま集計から外す。 */
+function noteFirstRing(at){
+  var o=onlineState(),open=o.intervals[o.intervals.length-1];
+  if(!open||open.end||open.firstRingAt||at<open.start)return false;
+  open.firstRingAt=at;
+  open.firstRingLatencyMin=(open.source&&open.source!=='capture')
+    ?Math.round((at-open.start)/6000)/10:null;
+  return true;
+}
+function timeBandLabel(ts){
+  var h=new Date(ts).getHours();
+  if(h>=11&&h<15)return '昼11-15';
+  if(h>=15&&h<17)return '夕前15-17';
+  if(h>=17&&h<22)return '夕17-22';
+  if(h>=22||h<4)return '夜22-4';
+  return '朝4-11';
+}
+function fmtLatency(min){
+  if(min==null)return '不明';
+  return (min<10?min.toFixed(1):Math.round(min))+'分';
+}
+function renderFirstRing(){
+  var el=document.getElementById('firstring');if(!el)return;
+  var o=onlineState(),now=nowMs();
+  var ivs=(o.intervals||[]).slice().sort(function(a,b){return b.start-a.start;});
+  var cur=ivs.length&&!ivs[0].end?ivs[0]:null;
+  var head;
+  if(cur&&cur.source==='capture')
+    head='今回: キャプチャで開始（初鳴り不明）・'+fmtTime(cur.start).slice(0,5)+'〜';
+  else if(cur&&cur.firstRingAt)
+    head='今回: '+fmtTime(cur.start).slice(0,5)+'開始 → 初鳴り '+fmtLatency(cur.firstRingLatencyMin);
+  else if(cur)
+    head='今回: '+fmtTime(cur.start).slice(0,5)+'開始 → 初鳴り待ち '+Math.floor((now-cur.start)/60000)+'分経過';
+  else head='オンライン開始を記録すると、初鳴りまでの時間を測るよ';
+  /* 時間帯別中央値（手動/URL開始で初鳴りが取れた区間のみ） */
+  var bands={};
+  ivs.forEach(function(iv){
+    if(iv.firstRingLatencyMin==null)return;
+    var b=timeBandLabel(iv.start);
+    (bands[b]=bands[b]||[]).push(iv.firstRingLatencyMin);});
+  var bandHtml=Object.keys(bands).map(function(b){
+    var a=bands[b].slice().sort(function(x,y){return x-y;});
+    var med=a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2;
+    return '<div class="fr-row"><span>'+b+'</span><span>中央値 '+
+      fmtLatency(med)+'（'+a.length+'回）</span></div>';}).join('');
+  var rows=ivs.slice(0,8).map(function(iv){
+    var d=new Date(iv.start);
+    var label=(d.getMonth()+1)+'/'+d.getDate()+' '+fmtTime(iv.start).slice(0,5)+
+      ' '+timeBandLabel(iv.start)+(iv.source==='capture'?'・キャプチャ開始':'');
+    var val=iv.firstRingLatencyMin!=null?'初鳴り '+fmtLatency(iv.firstRingLatencyMin)
+      :(!iv.end&&iv.source!=='capture'?'待ち '+Math.floor((now-iv.start)/60000)+'分':'不明');
+    return '<div class="fr-row"><span>'+label+'</span><span>'+val+'</span></div>';
+  }).join('');
+  el.innerHTML='<div class="fr-title">初鳴り（オンライン開始→最初の一件）</div>'+
+    '<div>'+head+'</div>'+bandHtml+
+    (rows?'<div class="fr-sub">直近の開始</div>'+rows:'');
 }
 function renderOnline(){
   var b=document.getElementById('btn-online');if(!b)return;
@@ -1760,9 +1836,13 @@ function fetchOnline(){
     var o=onlineState(),srvAt=res.updatedAt?Date.parse(res.updatedAt):0;
     if(srvAt>=(o.updatedAt||0)){
       o.online=!!res.online;o.since=res.since?Date.parse(res.since):o.since;o.updatedAt=srvAt;
+      o.source=res.source||o.source;
       if(res.intervals&&res.intervals.length)o.intervals=res.intervals.map(function(iv){
-        return {start:Date.parse(iv.start),end:iv.end?Date.parse(iv.end):null};});
-      save();renderOnline();renderMetrics();
+        return {start:Date.parse(iv.start),end:iv.end?Date.parse(iv.end):null,
+          source:iv.source||null,
+          firstRingAt:iv.firstRingAt?Date.parse(iv.firstRingAt):null,
+          firstRingLatencyMin:iv.firstRingLatencyMin!=null?iv.firstRingLatencyMin:null};});
+      save();renderOnline();renderMetrics();renderFirstRing();
     }
   }).catch(function(){});
 }
@@ -1820,8 +1900,11 @@ function renderMetrics(){
   else if(sReason){eg.textContent='-- 除外中';
     document.getElementById('m-ring-sub').textContent=sReason+'・鳴らない前提';}
   else{eg.textContent=cls+(med!=null?' '+med.toFixed(0)+'分':'');
+    var oIv=(onlineState().intervals||[]),curIv=oIv[oIv.length-1];
     document.getElementById('m-ring-sub').textContent=
-      '60分'+last60.length+'件'+(since!=null?'・最終'+since+'分前':'');}
+      (curIv&&!curIv.end&&!curIv.firstRingAt&&curIv.source!=='capture')
+        ?'初鳴り待ち '+Math.floor((now-curIv.start)/60000)+'分'
+        :'60分'+last60.length+'件'+(since!=null?'・最終'+since+'分前':'');}
 }
 
 /* クエスト進捗（api_questState、30秒更新） */
@@ -1952,7 +2035,7 @@ document.getElementById('online-prompt-no').addEventListener('click',function(){
   document.getElementById('online-prompt').className='online-prompt';});
 if(params.get('online')==='1')setOnline(true,'url');
 else if(params.get('online')==='0')setOnline(false,'url');
-renderOnline();
+renderOnline();renderFirstRing();
 render();flushQueue();fetchCases();fetchQuests();fetchOnline();setInterval(tick,250);setInterval(function(){renderPace();renderMetrics();checkOfflinePrompt();},30000);
 setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();fetchOnline();}},30000);
 </script></body></html>
