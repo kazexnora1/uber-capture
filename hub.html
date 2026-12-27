@@ -488,6 +488,16 @@ button:disabled{opacity:.35;}
 .qform input,.qform select{min-height:48px;font-size:16px;padding:0 var(--s3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--card);color:inherit;}
 .qform .qsave{min-height:56px;border:none;border-radius:var(--r-s);background:var(--primary);color:var(--primary-foreground);font-size:16px;font-weight:700;}
 .qform .qdel{min-height:48px;border:none;border-radius:var(--r-s);background:transparent;color:var(--danger,#c81e1e);font-size:15px;font-weight:600;}
+
+/* v27 metrics + quest link (2026-12-28): progress chips/auto zone removed */
+.metrics{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;height:72px;flex:none;}
+.metric{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px;min-width:0;}
+.metric .label{font-size:13px;font-weight:700;color:var(--muted-foreground);white-space:nowrap;}
+.metric .value{font-size:23px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.metric .sub{font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.quest-link{height:56px;flex:none;width:100%;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--primary);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 16px;}
+.quest-link .qs{color:var(--muted-foreground);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.qform{overflow-y:auto;}
 </style></head><body>
 <div class="app">
   <div class="topbar">
@@ -495,16 +505,12 @@ button:disabled{opacity:.35;}
     <div class="stat"><div class="label">戻り</div><div class="value" id="stat-ret">--</div></div>
     <div class="stat" id="stat-timer-box"><div class="label">タイマー</div><div class="value" id="stat-timer">--:--</div></div>
   </div>
-  <div class="quest-panel" id="quest-panel" aria-label="クエスト進捗">
-    <div class="quest-head"><span class="qt">クエスト</span><button type="button" id="btn-quest">取り込み／手入力</button></div>
-    <div class="quest-row" id="quest-pace"></div>
-    <div id="quest-body"><div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div></div>
+  <div class="metrics" aria-label="リアルタイム指標">
+    <div class="metric"><div class="label">リアルタイム時給・推定</div><div class="value" id="m-hourly">--</div><div class="sub" id="m-hourly-sub">ブロック開始待ち</div></div>
+    <div class="metric"><div class="label">配達件数/h</div><div class="value" id="m-rate">--</div><div class="sub" id="m-rate-sub">直近60分 --</div></div>
+    <div class="metric"><div class="label">鳴り圧</div><div class="value" id="m-ring">--</div><div class="sub" id="m-ring-sub">直近60分 --</div></div>
   </div>
-  <div class="progress" id="progress" aria-label="配達の進捗"></div>
-  <div class="auto">
-    <div class="auto-info"><div class="ord" id="auto-ord">自動順序 --</div><div class="dist" id="auto-dist">--</div></div>
-    <button type="button" id="btn-auto">自動順序<br>を適用</button>
-  </div>
+  <button type="button" class="quest-link" id="btn-quest"><span>クエスト ›</span><span class="qs" id="quest-summary">未取り込み</span></button>
   <div class="scenario" id="scenario" style="display:none"><span>試作</span>
     <button type="button" data-s="pd">pd</button>
     <button type="button" data-s="pdd">pdd</button>
@@ -545,9 +551,12 @@ button:disabled{opacity:.35;}
 
 <div class="editor" id="quest-sheet" role="dialog" aria-modal="true">
   <div class="editor-inner">
-    <div class="ed-head"><div class="ed-title">クエスト手入力</div>
+    <div class="ed-head"><div class="ed-title">クエスト</div>
       <button type="button" class="ed-close" id="quest-close">戻る</button></div>
     <div class="qform">
+      <div class="quest-row" id="quest-pace"></div>
+      <div id="quest-body"><div class="quest-empty">未取り込み。クエスト画面をキャプチャするか、手入力してね</div></div>
+      <div class="quest-head"><span class="qt">取り込み／手入力</span></div>
       <label>種類<select id="q-type"><option value="peak">ピーク</option><option value="cross">跨ぎ</option><option value="rain">雨</option></select></label>
       <label>表示名<input id="q-label" type="text" placeholder="例: 夕ピーク 6-3-3"></label>
       <label>開始<input id="q-start" type="datetime-local"></label>
@@ -792,7 +801,7 @@ function fetchCases(){
       });
     state.seenCaseIds=state.cases.map(function(c){return c.id;});
     added.forEach(function(c){appendCaseRows(c);if(c.effHourly!=null)state.effHourly=c.effHourly;});
-    save();renderCases();if(added.length)render();
+    save();renderCases();renderMetrics();if(added.length)render();
     setStatus('案件リスト更新 '+fmtTime(nowMs())+(queue.length?'（未送信'+queue.length+'件）':'')
       +(added.length?' ・ 受諾案件を'+added.length+'件追加':''));
   }).catch(function(){casesLoading=false;setStatus('案件取得失敗（オフライン？既存表示のまま）');});
@@ -804,7 +813,7 @@ if('wakeLock' in navigator)navigator.wakeLock.request('screen').catch(function()
 /* 表示 */
 var elEff=document.getElementById('stat-eff'),elRet=document.getElementById('stat-ret'),
  elTimer=document.getElementById('stat-timer'),elTimerBox=document.getElementById('stat-timer-box'),
- elProgress=document.getElementById('progress'),elRows=document.getElementById('rows'),
+ elRows=document.getElementById('rows'),
  btnCopy=document.getElementById('btn-copy'),btnNavi=document.getElementById('btn-navi'),
  btnAdd=document.getElementById('btn-add'),btnCancel=document.getElementById('btn-cancel');
 
@@ -885,29 +894,7 @@ var ICON={
  drag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
  del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h10a2 2 0 012 2v10a2 2 0 01-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>'
 };
-function renderProgress(order){
-  elProgress.innerHTML='';var cur=currentStep();
-  var list=steps(order);
-  if(completedCount()>0||!list.length){
-    var dc=document.createElement(state.lastUndo?'button':'div');if(state.lastUndo)dc.type='button';dc.className='chip done-count';
-    dc.textContent='済み '+completedCount()+'件';
-    dc.setAttribute('aria-label','完了済み'+completedCount()+'件'+(state.lastUndo?'。タップで直前の完了を取り消す':''));
-    if(state.lastUndo){dc.title='タップで取り消し: '+state.lastUndo.label;
-      dc.addEventListener('click',function(){undoLast();});}
-    elProgress.appendChild(dc);
-  }
-  if(!list.length){
-    var w=document.createElement('div');w.className='chip waiting';
-    w.textContent='次の案件待ち';elProgress.appendChild(w);return;
-  }
-  list.forEach(function(s,i){
-    if(i>0){var a=document.createElement('div');a.className='arrow';a.innerHTML=ICON.chevron;elProgress.appendChild(a);}
-    var c=document.createElement('div');
-    c.className='chip kind-'+s.kind.toLowerCase()+(s.done?' done':(cur&&cur.kind===s.kind&&cur.idx===s.idx?' current':''));
-    c.innerHTML=(s.done?ICON.check:'')+s.label;
-    elProgress.appendChild(c);
-  });
-}
+function renderProgress(order){renderMetrics();}
 function makeHandle(id){
   var h=document.createElement('button');h.type='button';h.className='drag-handle';
   h.innerHTML=ICON.drag;h.setAttribute('aria-label',displayLabel(id)+'をドラッグして並べ替え');
@@ -1275,31 +1262,7 @@ function suggestOrder(){
   }
   return out.concat(rest);
 }
-var elAutoOrd=document.getElementById('auto-ord'),elAutoDist=document.getElementById('auto-dist'),
- btnAuto=document.getElementById('btn-auto');
-var suggested=null;
-function renderAuto(){
-  var undone=state.sequence.filter(function(id){return !steps([id])[0].done;});
-  suggested=suggestOrder();
-  var label=displayLabel;
-  if(undone.length<2||state.cancelledAt){
-    elAutoOrd.textContent='自動順序 --';elAutoDist.textContent='未完了が2つ未満';
-    btnAuto.disabled=true;return;
-  }
-  var curKm=routeKm(undone),sugKm=routeKm(suggested);
-  var same=undone.join()===suggested.join();
-  elAutoOrd.textContent='自動: '+suggested.map(label).join(' › ');
-  elAutoDist.textContent='現在 '+curKm.toFixed(1)+'km → 自動 '+sugKm.toFixed(1)+'km'
-    +(same?'（今の順序が最短）':'（直線距離）');
-  btnAuto.disabled=same;
-}
-btnAuto.addEventListener('click',function(){
-  if(!suggested)return;
-  var done=state.sequence.filter(function(id){return steps([id])[0].done;});
-  state.sequence=done.concat(suggested);save();
-  postEvent('reorder',{order:state.sequence.map(displayLabel),auto:true});
-  render();
-});
+function renderAuto(){}
 
 function render(){
   elEff.textContent=state.effHourly!=null?'¥'+state.effHourly.toLocaleString():'--';
@@ -1682,6 +1645,62 @@ document.getElementById('btn-reset').addEventListener('click',function(){
     location.replace(location.pathname);}
 });
 
+
+/* リアルタイム指標（2026-12-28）
+   ブロック=受諾/済み案件を新しい順に見て、90分以上の空きで切った直近の塊。
+   リアルタイム時給=(ブロック内受諾/済みの提示価格合計 + 有効クエストの¥/件×ブロック件数)÷ブロック経過時間。
+   件/h=ブロック件数÷経過時間（副表示=直近60分の受諾/済み件数）。
+   鳴り圧=直近60分のキャプチャ間隔中央値から期待待ちを推定（強≤3分/通常4-8/弱≥9）、副表示=60分件数と最終鳴りからの分。
+   履歴は直近20件のため、それを超える長いブロックでは下限推定。確定はリザルト優先。 */
+function blockCases(){
+  var acc=state.cases.filter(function(c){
+    return (c.status==='accepted'||c.status==='completed')&&c.at;})
+    .sort(function(a,b){return b.at-a.at;});
+  if(!acc.length)return [];
+  var out=[acc[0]];
+  for(var i=1;i<acc.length;i++){
+    if(out[out.length-1].at-acc[i].at>90*60000)break;
+    out.push(acc[i]);}
+  return out;
+}
+function renderMetrics(){
+  var eh=document.getElementById('m-hourly');if(!eh)return;
+  var now=nowMs(),block=blockCases();
+  var er=document.getElementById('m-rate'),eg=document.getElementById('m-ring');
+  if(block.length){
+    var start=Math.min.apply(null,block.map(function(c){return c.at;}));
+    var hours=Math.max(0.25,(now-start)/3600000);
+    var base=block.reduce(function(a,c){return a+(c.price||0);},0);
+    var qv=0;
+    (typeof questData!=='undefined'?questData:[]).forEach(function(q){
+      if(q.end&&Date.parse(q.end)<=now)return;
+      qv+=(q.valuePerDelivery||0)*block.length;});
+    eh.textContent='¥'+(Math.round((base+qv)/hours/10)*10).toLocaleString();
+    document.getElementById('m-hourly-sub').textContent=
+      '済み'+completedCount()+'件・'+block.length+'件/'+hours.toFixed(1)+'h';
+    er.textContent=(block.length/hours).toFixed(1);
+  }else{eh.textContent='--';er.textContent='--';
+    document.getElementById('m-hourly-sub').textContent='ブロック開始待ち';}
+  var recent=state.cases.filter(function(c){
+    return (c.status==='accepted'||c.status==='completed')&&c.at&&now-c.at<=3600000;}).length;
+  document.getElementById('m-rate-sub').textContent='直近60分 '+recent+'件';
+  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test';})
+    .map(function(c){return c.at;}).sort(function(a,b){return a-b;});
+  var last60=rings.filter(function(t){return now-t<=3600000;});
+  var gaps=[];
+  for(var i=1;i<rings.length;i++)if(now-rings[i]<=3600000)gaps.push((rings[i]-rings[i-1])/60000);
+  gaps.sort(function(a,b){return a-b;});
+  var med=gaps.length?gaps[Math.floor(gaps.length/2)]:null;
+  var since=rings.length?Math.round((now-rings[rings.length-1])/60000):null;
+  var cls='--';
+  if(since!=null&&since>=9)cls='弱';
+  else if(med!=null)cls=med<=3?'強':(med<=8?'通常':'弱');
+  else if(last60.length)cls='通常';
+  eg.textContent=cls+(med!=null?' '+med.toFixed(0)+'分':'');
+  document.getElementById('m-ring-sub').textContent=
+    '60分'+last60.length+'件'+(since!=null?'・最終'+since+'分前':'');
+}
+
 /* クエスト進捗（api_questState、30秒更新） */
 
 /* 現在ペース: ブロック開始からの済み件/時と、直近60分の受諾件/時（推定） */
@@ -1718,7 +1737,10 @@ function editQuest(id){
   document.getElementById('q-base').value=Math.min(q.progress||0,q.totalCount||0);
   document.getElementById('quest-sheet').className='editor open';
 }
-function renderQuests(){renderPace();
+function renderQuests(){renderPace();renderMetrics();
+  var qs=document.getElementById('quest-summary');
+  if(qs){var act=questData.filter(function(q){return !q.end||Date.parse(q.end)>nowMs();});
+    qs.textContent=act.length?act.map(function(q){return q.label.replace(/クエスト/g,'')+' '+Math.min(q.progress||0,q.totalCount||0)+'/'+q.totalCount;}).join(' ・ '):'未取り込み';}
   var body=document.getElementById('quest-body');if(!body)return;
   var now=nowMs();
   var show=questData.filter(function(q){
@@ -1798,6 +1820,6 @@ document.getElementById('q-save').addEventListener('click',function(){
   }).catch(function(){setStatus('クエスト保存失敗（オフライン？）');});
 });
 
-render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);setInterval(renderPace,30000);
+render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);setInterval(function(){renderPace();renderMetrics();},30000);
 setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();}},30000);
 </script></body></html>
