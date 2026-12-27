@@ -1,0 +1,1529 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><title>配達ハブ</title>
+<style>
+:where(html){--background:#f8faf9;--foreground:#1c2420;--card:#fff;--muted:#eef2f0;--muted-foreground:#46524b;--primary:#0e7a3e;--primary-foreground:#fff;--accent:#e3f2e8;--accent-foreground:#0e5c30;--destructive:#b3261e;--destructive-foreground:#fff;--border:#9aa8a0;--faint:#6b7a71;--warn:#8a5a00;--warn-bg:#fdf0d5;--radius:12px;--pickup:#0e7a3e;--pickup-bg:#e3f2e8;--drop:#b3261e;--drop-bg:#fdecea;}
+@media (prefers-color-scheme:dark){:where(html){--background:#0b0f0d;--foreground:#eef4f0;--card:#171d1a;--muted:#222a26;--muted-foreground:#b9c6be;--primary:#3ecf7a;--primary-foreground:#062b16;--accent:#173d27;--accent-foreground:#7fe3a8;--destructive:#ff8a80;--destructive-foreground:#3a0a08;--border:#4a5a51;--faint:#93a69b;--warn:#f2c14e;--warn-bg:#3a2f10;--pickup:#3ecf7a;--pickup-bg:#173d27;--drop:#ff8a80;--drop-bg:#3d1714;}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;touch-action:manipulation;}
+.app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 12px);}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation;}
+button:focus-visible{outline:3px solid var(--primary);outline-offset:2px;}
+button:active{filter:brightness(1.12);}button:disabled{opacity:.45;cursor:default;}
+.topbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;height:76px;flex:none;}
+.stat{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;}
+.stat .label{font-size:14px;font-weight:700;color:var(--muted-foreground);}
+.stat .value{font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.stat.due .value{color:var(--warn);}.stat.due{background:var(--warn-bg);}
+/* 進捗チップ P1 P2 D1 D2（固定高さ） */
+.progress{display:flex;gap:6px;height:52px;flex:none;align-items:stretch;}
+.chip{flex:1;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--faint);font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:4px;}
+.chip.current{border-color:var(--primary);border-width:2.5px;color:var(--foreground);background:var(--accent);}
+.chip.done{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground);}
+.arrow{align-self:center;color:var(--faint);font-weight:800;}
+.auto{display:flex;gap:8px;height:64px;flex:none;align-items:stretch;}
+.auto-info{flex:1;min-width:0;background:var(--card);border:1.5px dashed var(--border);border-radius:var(--radius);display:flex;flex-direction:column;justify-content:center;padding:4px 12px;gap:2px;}
+.auto-info .ord{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.auto-info .dist{font-size:15px;color:var(--muted-foreground);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#btn-auto{flex:none;width:132px;height:64px;border-radius:var(--radius);border:1.5px solid var(--primary);background:var(--accent);color:var(--accent-foreground);font-size:19px;font-weight:800;line-height:1.25;}
+.scenario{display:flex;gap:8px;height:48px;flex:none;align-items:center;}
+.scenario span{font-size:14px;color:var(--faint);font-weight:700;}
+.scenario button{flex:1;height:48px;padding:0 2px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:16px;font-weight:700;}
+.scenario button.on{background:var(--accent);color:var(--accent-foreground);border-color:var(--primary);}
+.rows{display:flex;flex-direction:column;gap:8px;flex:none;position:relative;}
+.row.dragging{position:relative;z-index:5;box-shadow:0 10px 28px rgba(0,0,0,.35);}
+.row.dragging .row-main{border-color:var(--primary);border-width:2.5px;}
+.row.shift{transition:transform .16s ease;}
+.drag-handle{flex:none;width:48px;height:56px;align-self:center;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--muted);color:var(--muted-foreground);font-size:28px;font-weight:800;touch-action:none;user-select:none;-webkit-user-select:none;}
+.drag-handle:active{background:var(--accent);color:var(--accent-foreground);}
+.row{display:flex;gap:6px;height:76px;}
+.row-main{flex:1;min-width:0;text-align:left;background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);padding:6px 10px;color:var(--foreground);display:flex;flex-direction:column;justify-content:center;gap:2px;}
+.row.current .row-main{border-color:var(--primary);border-width:2.5px;}
+.row.done .row-main{opacity:.55;}
+.row .main{font-size:21px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+.row .main .banchi{color:var(--primary);}
+.row .main .placeholder{color:var(--faint);}
+.row .sub{font-size:15px;color:var(--muted-foreground);height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.btn-done{flex:none;width:104px;height:56px;align-self:center;border-radius:var(--radius);border:1.5px solid var(--primary);background:var(--card);color:var(--primary);font-size:18px;font-weight:800;line-height:1.25;}
+.btn-done.done{background:var(--primary);color:var(--primary-foreground);}
+.actions{display:flex;gap:8px;height:68px;flex:none;}
+#btn-copy{flex:1.6;height:68px;border-radius:var(--radius);border:1.5px solid var(--primary);background:var(--primary);color:var(--primary-foreground);font-size:20px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px;}
+#btn-navi{flex:1;height:68px;border-radius:var(--radius);border:1.5px solid var(--primary);background:var(--card);color:var(--primary);font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;text-decoration:none;}
+#btn-navi.disabled{opacity:.45;pointer-events:none;}
+.sub-actions{display:flex;gap:8px;height:60px;flex:none;}
+.sub-actions button{flex:1;height:60px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:18px;font-weight:700;}
+#btn-cancel.confirm{background:var(--destructive);color:var(--destructive-foreground);border-color:var(--destructive);}
+#status{height:26px;flex:none;font-size:15px;line-height:26px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* 編集パネル（固定スロット、開いても下の要素は動かない＝全面オーバーレイ） */
+.editor{position:fixed;inset:0;background:var(--background);z-index:10;display:none;}
+.editor.open{display:block;}
+.editor-inner{max-width:520px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 12px);}
+.ed-head{display:flex;gap:8px;height:64px;flex:none;}
+.ed-title{flex:1;background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);display:flex;align-items:center;padding:0 14px;font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+.ed-close{flex:none;width:112px;height:64px;border-radius:var(--radius);border:1.5px solid var(--primary);background:var(--primary);color:var(--primary-foreground);font-size:20px;font-weight:800;}
+#ed-drop{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;}
+.ed-cities{display:flex;gap:6px;height:56px;flex:none;overflow-x:auto;scrollbar-width:none;}
+.ed-cities button{flex:none;min-width:76px;height:56px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:17px;font-weight:700;padding:0 10px;}
+.ed-cities button.on{background:var(--accent);color:var(--accent-foreground);border-color:var(--primary);border-width:2.5px;}
+.ed-towns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1;overflow-y:auto;align-content:start;padding:2px;}
+.ed-towns button{height:56px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:16px;font-weight:700;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ed-towns button.on{background:var(--accent);color:var(--accent-foreground);border-color:var(--primary);border-width:2.5px;}
+.ed-mode{display:flex;gap:8px;height:56px;flex:none;}
+.ed-mode button{flex:1;height:56px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;}
+.ed-mode button.on{background:var(--accent);color:var(--accent-foreground);border-color:var(--primary);border-width:2.5px;}
+.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:none;}
+.key{height:60px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--card);color:var(--foreground);font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;}
+.key.fn{font-size:18px;background:var(--muted);color:var(--muted-foreground);}
+.ed-store-input{height:72px;flex:none;font-size:26px;font-weight:800;padding:0 14px;border-radius:var(--radius);border:2px solid var(--primary);background:var(--card);color:var(--foreground);width:100%;}
+.case-list{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;align-content:start;padding:2px 2px calc(env(safe-area-inset-bottom) + 16px);touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable;}
+.case-row{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);padding:8px;display:flex;flex-direction:column;gap:8px;flex:none;min-width:0;}
+.case-row .case-main{font-size:20px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.case-row .case-sub{font-size:15px;color:var(--muted-foreground);font-variant-numeric:tabular-nums;}
+.case-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;min-width:0;}
+.case-seg button{min-width:0;height:52px;touch-action:pan-y;white-space:nowrap;overflow:hidden;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--muted);color:var(--muted-foreground);font-size:17px;font-weight:800;padding:0 2px;}
+.case-seg button.on{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);}
+.case-seg button.on.bad{background:var(--destructive);color:var(--destructive-foreground);border-color:var(--destructive);}
+.ed-note{height:24px;flex:none;font-size:15px;color:var(--muted-foreground);}
+
+/* ピック=緑 / ドロップ=赤 */
+.chip.kind-p{color:var(--pickup);border-color:var(--pickup);}
+.chip.kind-d{color:var(--drop);border-color:var(--drop);}
+.chip.kind-p.current{background:var(--pickup-bg);border-color:var(--pickup);color:var(--foreground);}
+.chip.kind-d.current{background:var(--drop-bg);border-color:var(--drop);color:var(--foreground);}
+.chip.kind-p.done{background:var(--pickup);border-color:var(--pickup);color:#fff;}
+.chip.kind-d.done{background:var(--drop);border-color:var(--drop);color:#fff;}
+@media (prefers-color-scheme:dark){.chip.kind-p.done{color:#062b16;}.chip.kind-d.done{color:#3a0a08;}}
+.row.kind-p .row-main{border-left:6px solid var(--pickup);}
+.row.kind-d .row-main{border-left:6px solid var(--drop);}
+.row.kind-p.current .row-main{border-color:var(--pickup);border-left-width:6px;}
+.row.kind-d.current .row-main{border-color:var(--drop);border-left-width:6px;}
+.row .tag-p{color:var(--pickup);} .row .tag-d{color:var(--drop);}
+.btn-done.kind-p{border-color:var(--pickup);color:var(--pickup);}
+.btn-done.kind-p.done{background:var(--pickup);color:#fff;}
+.btn-done.kind-d{border-color:var(--drop);color:var(--drop);}
+.btn-done.kind-d.done{background:var(--drop);color:#fff;}
+@media (prefers-color-scheme:dark){.btn-done.kind-p.done{color:#062b16;}.btn-done.kind-d.done{color:#3a0a08;}}
+/* 対応線: 左レール最大3レーン固定幅36px。行ごとの断片ではなく、シーケンス全体に
+   かかる連続SVGオーバーレイで描く（カード境界・行間gapで切れ目が出ない）。
+   線色は案件ペアごと、点はP緑丸/D赤四角。 */
+.pair-rail{flex:none;width:36px;}
+.pair-svg{position:absolute;left:0;top:0;z-index:4;pointer-events:none;overflow:visible;}
+.pair-svg path{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;}
+.pair-svg .dot-p{fill:var(--pickup);stroke:var(--background);stroke-width:2;}
+.pair-svg .dot-d{fill:var(--drop);stroke:var(--background);stroke-width:2;}
+
+/* ===== v11 Apple-like restyle (HIG Layout baseline; outdoor standards win) ===== */
+:where(html){
+  --background:#f2f2f7;            /* systemGroupedBackground */
+  --foreground:#1c1c1e;            /* label */
+  --card:#ffffff;                  /* secondarySystemGroupedBackground */
+  --muted:#e9e9eb;                 /* systemFill-ish */
+  --muted-foreground:#3a3a3c;      /* secondaryLabel, darkened for outdoor contrast */
+  --primary:#004fc4;               /* systemBlue, darkened: white text 7.2:1 */
+  --primary-foreground:#fff;
+  --accent:#e8f0fe;--accent-foreground:#004fc4;
+  --destructive:#9e1b14;--destructive-foreground:#fff;
+  --border:#c6c6c8;                /* separator, kept visible outdoors */
+  --faint:#48484a;
+  --warn:#7a4d00;--warn-bg:#fff3d6;
+  --radius:18px;
+  --pickup:#075e28;--pickup-bg:#e2f4e7;   /* systemGreen, darkened for contrast */
+  --drop:#9e1b14;--drop-bg:#fdecea;       /* systemRed, darkened for contrast */
+  --shadow:0 1px 3px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.05);
+  --bar:rgba(255,255,255,.72);
+}
+@media (prefers-color-scheme:dark){:where(html){
+  --background:#000;--foreground:#fff;--card:#1c1c1e;--muted:#2c2c2e;
+  --muted-foreground:#d1d1d6;--primary:#0a84ff;--primary-foreground:#fff;
+  --accent:#0a2a4d;--accent-foreground:#7dc0ff;
+  --destructive:#ff7a72;--destructive-foreground:#2b0603;
+  --border:#48484a;--faint:#c7c7cc;--warn:#ffd60a;--warn-bg:#3a3205;
+  --pickup:#30d158;--pickup-bg:#0d3319;--drop:#ff7a72;--drop-bg:#3d1210;
+  --shadow:0 1px 3px rgba(0,0,0,.5);
+  --bar:rgba(28,28,30,.72);
+}}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;}
+.app{gap:10px;padding-left:16px;padding-right:16px;}
+button{transition:transform .12s cubic-bezier(.32,.72,0,1),background-color .18s ease,color .18s ease;}
+button:active{filter:none;transform:scale(.98);}
+button:disabled{transform:none;}
+/* translucent top bar: one grouped card, hairline separators between stats */
+.topbar{position:sticky;top:calc(env(safe-area-inset-top) + 8px);z-index:6;gap:0;background:var(--bar);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;}
+.stat{background:transparent;border:none;border-radius:0;}
+.stat+.stat{border-left:1px solid var(--border);}
+.stat .label{font-size:13px;font-weight:600;letter-spacing:.02em;}
+.stat .value{font-weight:700;letter-spacing:-.02em;}
+.stat.due{background:var(--warn-bg);}
+/* progress chips as capsules */
+.chip{border:none;border-radius:999px;background:var(--card);box-shadow:var(--shadow);font-weight:700;}
+.chip.current{border:none;box-shadow:inset 0 0 0 2.5px currentColor,var(--shadow);}
+.chip.done{box-shadow:var(--shadow);}
+/* auto-order grouped card */
+.auto-info{border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);}
+#btn-auto{border:none;border-radius:20px;background:var(--accent);color:var(--accent-foreground);font-weight:700;box-shadow:var(--shadow);}
+/* iOS segmented controls */
+.scenario{height:54px;background:var(--muted);border-radius:16px;padding:3px;gap:2px;}
+.scenario span{padding:0 6px;}
+.scenario button{height:48px;border:none;border-radius:13px;background:transparent;color:var(--muted-foreground);font-weight:600;}
+.scenario button.on{background:var(--card);color:var(--foreground);box-shadow:0 1px 4px rgba(0,0,0,.18);}
+.ed-mode{background:var(--muted);border-radius:16px;padding:3px;gap:2px;height:62px;}
+.ed-mode button{height:56px;border:none;border-radius:13px;background:transparent;color:var(--muted-foreground);font-weight:600;}
+.ed-mode button.on{background:var(--card);color:var(--foreground);border:none;box-shadow:0 1px 4px rgba(0,0,0,.18);}
+.case-seg{background:var(--muted);border-radius:16px;padding:3px;gap:2px;}
+.case-seg button{border:none;border-radius:13px;background:transparent;font-weight:600;}
+.case-seg button.on{background:var(--primary);color:var(--primary-foreground);border:none;box-shadow:0 1px 4px rgba(0,0,0,.18);}
+.case-seg button.on.bad{background:var(--destructive);color:var(--destructive-foreground);border:none;}
+/* grouped inset rows */
+.row-main{border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);padding:6px 12px;}
+.row.current .row-main{border-width:1px;box-shadow:inset 0 0 0 2px currentColor,var(--shadow);}
+.row.kind-p.current .row-main{color:var(--foreground);box-shadow:inset 0 0 0 2px var(--pickup),var(--shadow);}
+.row.kind-d.current .row-main{color:var(--foreground);box-shadow:inset 0 0 0 2px var(--drop),var(--shadow);}
+.row .main{font-weight:700;letter-spacing:-.01em;}
+.drag-handle{border:none;border-radius:14px;background:transparent;color:var(--faint);}
+.drag-handle:active{background:var(--muted);color:var(--foreground);}
+/* tinted filled complete buttons */
+.btn-done{border:none;border-radius:16px;font-weight:700;}
+.btn-done.kind-p{background:var(--pickup-bg);color:var(--pickup);}
+.btn-done.kind-d{background:var(--drop-bg);color:var(--drop);}
+.btn-done.kind-p.done{background:var(--pickup);color:#fff;}
+.btn-done.kind-d.done{background:var(--drop);color:#fff;}
+@media (prefers-color-scheme:dark){.btn-done.kind-p.done{color:#062b16;}.btn-done.kind-d.done{color:#2b0603;}}
+/* primary / secondary actions */
+#btn-copy{border:none;border-radius:18px;font-weight:700;box-shadow:var(--shadow);}
+#btn-navi{border:none;border-radius:18px;background:var(--accent);color:var(--accent-foreground);font-weight:700;box-shadow:var(--shadow);}
+.sub-actions button{border:1px solid var(--border);border-radius:18px;font-weight:600;box-shadow:var(--shadow);}
+#btn-cancel.confirm{border:none;}
+/* sheet-like overlays with grabber */
+.editor{background:rgba(0,0,0,.32);}
+.editor.open{display:block;animation:sheet-in .28s cubic-bezier(.32,.72,0,1);}
+@keyframes sheet-in{from{transform:translateY(24px);opacity:.6;}to{transform:none;opacity:1;}}
+.editor-inner{position:relative;background:var(--background);border-radius:20px 20px 0 0;margin-top:14px;height:calc(100dvh - 14px);padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 12px);box-shadow:0 -8px 32px rgba(0,0,0,.18);}
+.editor-inner::before{content:"";position:absolute;top:7px;left:50%;transform:translateX(-50%);width:36px;height:5px;border-radius:999px;background:var(--faint);opacity:.45;}
+.ed-title{border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);font-weight:700;}
+.ed-close{border:none;border-radius:18px;font-weight:700;}
+.ed-cities button,.ed-towns button{border:1px solid var(--border);border-radius:16px;font-weight:600;box-shadow:var(--shadow);}
+.ed-cities button.on,.ed-towns button.on{border-color:transparent;box-shadow:inset 0 0 0 2px var(--primary),var(--shadow);}
+.key{border:none;border-radius:16px;font-weight:600;box-shadow:var(--shadow);}
+.key.fn{background:var(--muted);}
+.ed-store-input{border:2px solid var(--primary);border-radius:16px;font-weight:700;}
+.case-row{border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);padding:12px;}
+.case-row .case-main{font-weight:700;}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+
+/* ===== v13 390px表示崩れ修正 =====
+   390px: app内容幅366px。行固定分=レール28+完了92+ハンドル36+gap12=168px、
+   本文198px（文字幅約182px）。タイトル17pxで店名・町名が収まる。 */
+.app{padding-left:12px;padding-right:12px;padding-bottom:calc(env(safe-area-inset-bottom) + 32px);}
+.row{gap:4px;}
+.pair-rail{width:28px;}
+.row-main{padding:6px 8px;}
+.row .main{font-size:17px;}
+.row .sub{font-size:13px;}
+.btn-done{width:92px;font-size:15px;white-space:nowrap;padding:0 2px;}
+.drag-handle{width:36px;font-size:22px;}
+.auto-info{padding:4px 10px;}
+.auto-info .ord{font-size:17px;}
+.auto-info .dist{font-size:13px;}
+#btn-auto{width:96px;font-size:16px;white-space:nowrap;padding:0 4px;}
+.scenario span{font-size:13px;padding:0 2px;}
+.scenario button{font-size:14px;}
+#btn-copy{font-size:18px;}
+.sub-actions button{font-size:16px;white-space:nowrap;padding:0 4px;}
+.stat .value{font-size:24px;}
+.chip{font-size:18px;}
+
+/* ===== v14 密度アップ（1画面表示） =====
+   844px高: 上部56+チップ40+自動48+試作40+ppdd行(64*4+gap18)
+   +コピー56+サブ52+ステータス20+gap/余白 ≒ 650px。
+   ppdpdd(6行)でも約790pxで収まる計算。完了ボタン高56px維持。 */
+.app{gap:6px;padding-top:calc(env(safe-area-inset-top) + 4px);padding-bottom:calc(env(safe-area-inset-bottom) + 8px);}
+.topbar{height:56px;top:calc(env(safe-area-inset-top) + 4px);border-radius:16px;}
+.stat{gap:0;padding:2px;}
+.stat .label{font-size:11px;}
+.stat .value{font-size:21px;}
+.progress{height:40px;gap:4px;}
+.chip{font-size:16px;}
+.auto{height:48px;gap:6px;}
+.auto-info{padding:2px 10px;gap:0;border-radius:16px;}
+.auto-info .ord{font-size:15px;line-height:1.25;}
+.auto-info .dist{font-size:12px;line-height:1.25;}
+#btn-auto{height:48px;width:92px;font-size:14px;line-height:1.2;border-radius:16px;}
+.scenario{height:40px;border-radius:13px;}
+.scenario button{height:34px;border-radius:10px;font-size:13px;}
+.rows{gap:6px;}
+.row{height:64px;}
+.row-main{padding:4px 8px;gap:0;border-radius:15px;}
+.row .main{font-size:16px;line-height:1.3;}
+.row .sub{font-size:12px;height:17px;line-height:17px;}
+.btn-done{height:56px;width:90px;font-size:14px;border-radius:14px;}
+.drag-handle{height:56px;}
+.actions{height:56px;gap:6px;}
+#btn-copy{height:56px;font-size:17px;border-radius:15px;}
+#btn-navi{height:56px;font-size:15px;border-radius:15px;}
+.sub-actions{height:52px;gap:6px;}
+.sub-actions button{height:52px;font-size:15px;border-radius:15px;}
+#status{height:20px;font-size:13px;line-height:20px;}
+/* 案件リストも密度アップ */
+.case-list{gap:6px;}
+.case-row{padding:8px 10px;gap:6px;border-radius:16px;}
+.case-row .case-main{font-size:17px;line-height:1.3;}
+.case-row .case-sub{font-size:13px;line-height:1.3;}
+.case-seg button{height:46px;font-size:15px;border-radius:10px;}
+
+/* ===== v17 対応線シンプル化 =====
+   アニメーション・グラデーション・グローなし。レーンごとの落ち着いた単色、
+   S字カーブ、P緑丸/D赤丸のリングマーカーのみ。 */
+.pair-svg .core{stroke-width:3.5;}
+.pair-svg .dot-p{fill:var(--pickup);stroke:none;}
+.pair-svg .dot-d{fill:var(--drop);stroke:none;}
+
+/* ===== v18 Apple HIG strict =====
+   Typography: Caption 12 / Footnote 13 / Subheadline 15 / Body 17 /
+   Headline 17 semibold / Title3 20 / Title2 22 (HIG text styles, pt=px).
+   Colors: systemGroupedBackground, secondarySystemGroupedBackground,
+   label, secondaryLabel, separator, systemBlue/Green/Red/Orange.
+   Outdoor overrides (guidelines): primary targets 56px, key text contrast
+   kept high by darkening system colors on light appearance. */
+:where(html){
+  --background:#f2f2f7;--foreground:#000;--card:#fff;
+  --muted:rgba(120,120,128,.12);           /* tertiarySystemFill */
+  --muted-foreground:rgba(60,60,67,.85);   /* secondaryLabel, strengthened */
+  --primary:#0055c4;--primary-foreground:#fff; /* systemBlue darkened */
+  --accent:rgba(0,122,255,.12);--accent-foreground:#0055c4;
+  --destructive:#c81e1e;--destructive-foreground:#fff;
+  --border:rgba(60,60,67,.29);             /* separator */
+  --faint:rgba(60,60,67,.75);
+  --warn:#8a5a00;--warn-bg:rgba(255,149,0,.16);
+  --pickup:#0a7a33;--pickup-bg:rgba(52,199,89,.16);
+  --drop:#c81e1e;--drop-bg:rgba(255,59,48,.12);
+  --shadow:none;--bar:rgba(242,242,247,.82);
+}
+@media (prefers-color-scheme:dark){:where(html){
+  --background:#000;--foreground:#fff;--card:#1c1c1e;
+  --muted:rgba(120,120,128,.24);--muted-foreground:rgba(235,235,245,.8);
+  --primary:#0a84ff;--accent:rgba(10,132,255,.22);--accent-foreground:#64b5ff;
+  --destructive:#ff453a;--border:rgba(84,84,88,.65);--faint:rgba(235,235,245,.7);
+  --warn:#ffd60a;--warn-bg:rgba(255,214,10,.16);
+  --pickup:#30d158;--pickup-bg:rgba(48,209,88,.2);
+  --drop:#ff453a;--drop-bg:rgba(255,69,58,.2);--bar:rgba(0,0,0,.72);
+}}
+body{font-size:17px;line-height:1.29;letter-spacing:0;}
+button{transition:opacity .15s ease,background-color .15s ease,color .15s ease;}
+button:active{transform:none;opacity:.62;}
+button:disabled{opacity:.35;}
+/* Materials: translucent bar + blur, hairline bottom separator */
+.topbar{border:none;border-radius:12px;box-shadow:none;outline:1px solid var(--border);outline-offset:-1px;}
+.stat .label{font-size:12px;font-weight:600;color:var(--muted-foreground);} /* Caption */
+.stat .value{font-size:22px;font-weight:700;}                              /* Title2 */
+.stat+.stat{border-left:.5px solid var(--border);}
+/* Progress: capsule chips, Headline */
+.chip{font-size:17px;font-weight:600;box-shadow:none;outline:1px solid var(--border);outline-offset:-1px;}
+.chip.current{box-shadow:inset 0 0 0 2px currentColor;}
+.arrow{display:flex;align-items:center;color:var(--faint);}
+.arrow svg,.chip svg,.case-seg svg{width:14px;height:14px;flex:none;}
+/* Grouped inset surfaces: no shadow, hairline outline, 10-12px radius */
+.auto-info,#btn-auto,.row-main,.sub-actions button,.case-row,.ed-title{
+  border:none;border-radius:12px;box-shadow:none;outline:1px solid var(--border);outline-offset:-1px;}
+.auto-info .ord{font-size:15px;font-weight:600;}   /* Subheadline */
+.auto-info .dist{font-size:13px;}                  /* Footnote */
+#btn-auto{font-size:15px;font-weight:600;min-height:48px;}
+/* Segmented control: HIG track + selected thumb, 44pt targets */
+.scenario{height:48px;border-radius:9px;padding:2px;}
+.scenario button{height:44px;border-radius:7px;font-size:13px;font-weight:600;}
+.scenario button.on{box-shadow:0 1px 3px rgba(0,0,0,.12);}
+.ed-mode{height:52px;border-radius:9px;padding:2px;}
+.ed-mode button{height:48px;border-radius:7px;font-size:15px;font-weight:600;}
+.case-seg{border-radius:9px;padding:2px;}
+.case-seg button{height:46px;border-radius:7px;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:3px;}
+.case-seg button.on{box-shadow:0 1px 3px rgba(0,0,0,.12);}
+/* Rows: Headline / Footnote, grouped inset, separator-like outline */
+.row-main{border-radius:12px;}
+.row.current .row-main{box-shadow:inset 0 0 0 2px var(--primary);}
+.row.kind-p.current .row-main{box-shadow:inset 0 0 0 2px var(--pickup);}
+.row.kind-d.current .row-main{box-shadow:inset 0 0 0 2px var(--drop);}
+.row .main{font-size:17px;font-weight:600;line-height:1.29;}  /* Headline */
+.row .sub{font-size:13px;}                                     /* Footnote */
+.btn-done{font-size:15px;font-weight:600;border-radius:10px;}  /* Subheadline, 56px outdoor */
+.drag-handle{width:44px;height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;}
+.drag-handle svg{width:20px;height:20px;}
+/* Filled / tinted buttons per HIG button styles */
+#btn-copy{font-size:17px;font-weight:600;border-radius:12px;box-shadow:none;}
+#btn-navi{font-size:17px;font-weight:600;border-radius:12px;box-shadow:none;}
+.sub-actions button{font-size:15px;font-weight:600;}
+#status{font-size:13px;}
+/* Sheets: material, grabber, Title3 */
+.editor{background:rgba(0,0,0,.4);}
+.editor-inner{border-radius:12px 12px 0 0;box-shadow:none;}
+.ed-title{font-size:20px;font-weight:600;}  /* Title3 */
+.ed-close{font-size:17px;font-weight:600;border-radius:12px;}
+.ed-cities button,.ed-towns button{border:none;border-radius:10px;box-shadow:none;outline:1px solid var(--border);outline-offset:-1px;font-size:15px;font-weight:600;min-height:48px;}
+.ed-cities button.on,.ed-towns button.on{box-shadow:inset 0 0 0 2px var(--primary);}
+.key{border:none;border-radius:10px;box-shadow:none;outline:1px solid var(--border);outline-offset:-1px;font-size:22px;font-weight:400;display:flex;align-items:center;justify-content:center;}
+.key svg{width:26px;height:26px;}
+.key.fn{font-size:17px;font-weight:600;}
+.ed-store-input{font-size:17px;font-weight:400;border:1px solid var(--border);border-radius:10px;}
+.case-row .case-main{font-size:17px;font-weight:600;}
+.case-row .case-sub{font-size:13px;}
+.ed-note{font-size:13px;}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+
+/* ===== v19 統一デザイン仕様（design-spec.md）=====
+   6システム比較の結論: HIG主軸、スペーシングは単一4ptスケールのみ
+   （2/6/10等の半端ステップ不使用）、文字はHIGテキストスタイルのみ、
+   角丸8/12/16/999、ターゲット44下限・主要56。旧層の値はここで上書きする。 */
+:where(html){--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;--s10:40px;--s12:48px;--s14:56px;--s16:64px;--r-s:8px;--r-m:12px;--r-l:16px;}
+.app{gap:var(--s2);padding:calc(env(safe-area-inset-top) + var(--s2)) var(--s4) calc(env(safe-area-inset-bottom) + var(--s2));}
+.topbar{height:var(--s14);top:calc(env(safe-area-inset-top) + var(--s2));border-radius:var(--r-m);}
+.stat{gap:0;padding:var(--s1);}
+.progress{height:44px;gap:var(--s1);}
+.chip{gap:var(--s1);border-radius:999px;}
+.auto{height:var(--s12);gap:var(--s2);}
+.auto-info{padding:var(--s1) var(--s3);gap:0;border-radius:var(--r-m);}
+#btn-auto{width:88px;height:var(--s12);padding:0 var(--s1);border-radius:var(--r-m);}
+.scenario{height:52px;padding:var(--s1);gap:var(--s1);border-radius:var(--r-m);}
+.scenario span{padding:0 var(--s1);}
+.scenario button{height:44px;padding:0 var(--s1);border-radius:var(--r-s);}
+.rows{gap:var(--s2);}
+.row{height:var(--s16);gap:var(--s1);}
+.pair-rail{width:24px;}
+.row-main{padding:var(--s1) var(--s2);gap:0;border-radius:var(--r-m);}
+.row .sub{height:20px;line-height:20px;}
+.btn-done{width:88px;height:var(--s14);padding:0 var(--s1);border-radius:var(--r-m);}
+.drag-handle{width:44px;height:var(--s14);border-radius:var(--r-m);}
+.actions{height:var(--s14);gap:var(--s2);}
+#btn-copy{height:var(--s14);padding:0 var(--s3);border-radius:var(--r-m);}
+#btn-navi{height:var(--s14);border-radius:var(--r-m);}
+.sub-actions{height:var(--s14);gap:var(--s2);}
+.sub-actions button{height:var(--s14);padding:0 var(--s1);border-radius:var(--r-m);}
+#status{height:20px;line-height:20px;}
+.editor-inner{gap:var(--s2);margin-top:var(--s4);height:calc(100dvh - var(--s4));padding:calc(env(safe-area-inset-top) + var(--s5)) var(--s4) calc(env(safe-area-inset-bottom) + var(--s3));border-radius:var(--r-m) var(--r-m) 0 0;}
+.ed-head{height:var(--s16);gap:var(--s2);}
+.ed-title{padding:0 var(--s4);border-radius:var(--r-m);}
+.ed-close{width:112px;height:var(--s16);border-radius:var(--r-m);}
+#ed-drop{gap:var(--s2);}
+.ed-cities{height:var(--s14);gap:var(--s2);}
+.ed-cities button{height:var(--s14);padding:0 var(--s3);border-radius:var(--r-m);}
+.ed-towns{gap:var(--s2);padding:var(--s1);}
+.ed-towns button{height:var(--s14);padding:0 var(--s1);border-radius:var(--r-m);}
+.ed-mode{height:var(--s14);padding:var(--s1);gap:var(--s1);border-radius:var(--r-m);}
+.ed-mode button{height:var(--s12);border-radius:var(--r-s);}
+.keypad{gap:var(--s2);}
+.key{height:var(--s14);border-radius:var(--r-m);}
+.ed-store-input{height:var(--s16);padding:0 var(--s4);border-radius:var(--r-m);}
+.case-list{gap:var(--s2);padding:var(--s1) var(--s1) calc(env(safe-area-inset-bottom) + var(--s4));}
+.case-row{padding:var(--s3);gap:var(--s2);border-radius:var(--r-m);}
+.case-seg{padding:var(--s1);gap:var(--s1);border-radius:var(--r-m);}
+.case-seg button{height:var(--s12);padding:0 var(--s1);gap:var(--s1);border-radius:var(--r-s);}
+.ed-note{height:20px;}
+.ed-cities button,.ed-towns button,.key,.ed-store-input{border-radius:var(--r-m);}
+.sub-actions button,.chip{font-size:15px;}.chip{font-size:17px;}
+@media (min-width:600px){.app,.editor-inner{padding-left:var(--s5);padding-right:var(--s5);}}
+
+/* ===== v22 対応表示は線で確定（2026-12-27）=====
+   切替バーと他方式のCSSを削除し縦60pxを回収。線はv21の単一S字パス。 */
+/* ===== v21 対応線を1本化 =====
+   下地トラック・背骨＋分岐の並走・リングマーカーを全廃。案件ごとに
+   1本の連続パス（S字で入って縦に走りS字で出る）＋単色ドットのみ。 */
+.pair-svg .core{stroke-width:3.5;}
+
+/* ===== v23 連続配達フロー =====
+   ドロップ完了した行は折りたたんでスクロールアウトし、現在行を上に保つ。
+   次の案件はドロップ完了前（ドロップ地点100m圏で鳴る想定）に末尾へ追加でき、
+   タイマー・済み件数は案件をまたいで継続する。誤タップ用に取り消しバーを
+   オーバーレイ表示する（レイアウトは動かさない）。 */
+.row{scroll-margin-top:calc(env(safe-area-inset-top) + var(--s16) + var(--s2));
+  transition:height .32s ease,opacity .32s ease,transform .32s ease,margin .32s ease;}
+.row.scrolling-out{opacity:0;transform:translateY(calc(var(--s2) * -1));overflow:hidden;pointer-events:none;}
+.chip.done-count{flex:none;border:none;padding:0 var(--s3);background:var(--muted);color:var(--muted-foreground);outline:none;}
+.chip.waiting{color:var(--muted-foreground);}
+.undo-bar{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(env(safe-area-inset-bottom) + var(--s2));
+  max-width:488px;margin:0 auto;z-index:9;display:none;align-items:center;gap:var(--s2);
+  background:var(--card);outline:1px solid var(--border);outline-offset:-1px;border-radius:var(--r-m);
+  padding:var(--s2);box-shadow:0 4px 16px rgba(0,0,0,.18);}
+.undo-bar.show{display:flex;}
+.undo-bar .undo-msg{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.undo-bar #btn-undo{flex:none;min-width:112px;height:var(--s14);padding:0 var(--s3);border:none;border-radius:var(--r-m);
+  background:var(--primary);color:var(--primary-foreground);font-size:15px;font-weight:600;}
+.undo-bar #btn-undo-close{flex:none;width:44px;height:44px;border:none;border-radius:var(--r-s);
+  background:transparent;color:var(--muted-foreground);font-size:17px;font-weight:600;}
+@media (prefers-reduced-motion:reduce){.row{transition:none;}}
+/* ===== v24 追い追加と次の案件の区別 =====
+   追い追加は現在の配達に距離順で組み込み番号が続く（P3/D3）。
+   次の案件は末尾に追加され番号がP1/D1から始まるため、区切り行と
+   「2・P1」形式の案件番号付きラベルで区別する。 */
+.group-divider{height:var(--s8);flex:none;display:flex;align-items:center;
+  padding:0 var(--s2);font-size:13px;font-weight:600;color:var(--muted-foreground);}
+.group-divider::before,.group-divider::after{content:"";flex:1;border-top:1px solid var(--border);}
+.group-divider span{padding:0 var(--s2);white-space:nowrap;}
+.chip{min-width:0;padding:0 var(--s1);white-space:nowrap;overflow:hidden;}
+</style></head><body>
+<div class="app">
+  <div class="topbar">
+    <div class="stat"><div class="label">実効時給</div><div class="value" id="stat-eff">--</div></div>
+    <div class="stat"><div class="label">戻り</div><div class="value" id="stat-ret">--</div></div>
+    <div class="stat" id="stat-timer-box"><div class="label">タイマー</div><div class="value" id="stat-timer">--:--</div></div>
+  </div>
+  <div class="progress" id="progress" aria-label="配達の進捗"></div>
+  <div class="auto">
+    <div class="auto-info"><div class="ord" id="auto-ord">自動順序 --</div><div class="dist" id="auto-dist">--</div></div>
+    <button type="button" id="btn-auto">自動順序<br>を適用</button>
+  </div>
+  <div class="scenario" id="scenario" style="display:none"><span>試作</span>
+    <button type="button" data-s="pd">pd</button>
+    <button type="button" data-s="pdd">pdd</button>
+    <button type="button" data-s="ppdd">ppdd</button>
+    <button type="button" data-s="pddd">pddd</button>
+    <button type="button" data-s="ppdpdd">ppdpdd</button>
+  </div>
+  <div class="rows" id="rows"></div>
+  <div class="actions">
+    <button type="button" id="btn-copy">コピー</button>
+    <a id="btn-navi" href="#" aria-label="コピーして配達NAVITIMEを開く">NAVITIME</a>
+  </div>
+  <div class="sub-actions">
+    <button type="button" id="btn-cases">案件リスト</button>
+    <button type="button" id="btn-add" title="現在の配達に距離順で組み込む" aria-label="追い追加（現在の配達に距離順で組み込む）">追い追加</button>
+    <button type="button" id="btn-next" title="画面の最後に追加する" aria-label="次の案件（画面の最後に追加）">次の案件</button>
+    <button type="button" id="btn-cancel">キャンセル</button>
+  </div>
+  <div id="status" aria-live="polite"></div>
+</div>
+<div class="undo-bar" id="undo-bar" role="status">
+  <div class="undo-msg" id="undo-msg"></div>
+  <button type="button" id="btn-undo">元に戻す</button>
+  <button type="button" id="btn-undo-close" aria-label="取り消しバーを閉じる">×</button>
+</div>
+
+<div class="editor" id="cases" role="dialog" aria-modal="true">
+  <div class="editor-inner">
+    <div class="ed-head">
+      <div class="ed-title">案件リスト（新しい順）</div>
+      <button type="button" class="ed-close" id="cases-close">戻る</button>
+    </div>
+    <div class="case-list" id="case-list"></div>
+    <div class="ed-note">受にするとメイン画面へpd追加、済み/キャンセル/拒/テスト/未設定にすると行を外す</div>
+  </div>
+</div>
+
+<div class="editor" id="editor" role="dialog" aria-modal="true">
+  <div class="editor-inner">
+    <div class="ed-head">
+      <div class="ed-title" id="ed-title">--</div>
+      <button type="button" class="ed-close" id="ed-close">戻る</button>
+    </div>
+    <div id="ed-drop">
+      <div class="ed-cities" id="ed-cities"></div>
+      <div class="ed-towns" id="ed-towns"></div>
+      <div class="ed-mode">
+        <button type="button" id="ed-mode-chome">丁目</button>
+        <button type="button" id="ed-mode-banchi">番地</button>
+      </div>
+      <div class="keypad" id="ed-keypad"></div>
+    </div>
+    <div id="ed-pickup" style="display:none">
+      <input class="ed-store-input" id="ed-store-input" type="text" autocomplete="off">
+      <div class="ed-note">店名を修正して「戻る」で確定</div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* 統合配達ハブ試作v3（モック）
+   シナリオ: pd / pdd / ppdd / pddd / ppdpdd（?s= でも可）。行タップで編集、完了ボタンは順不同可。
+   左の≡ハンドルをドラッグで順序変更（完了行も可、完了状態は保持）。
+   状態 localStorage 保存・復元。endpoint未指定はモック保持。 */
+var LS_STATE='delivery-hub-prod-v1', LS_QUEUE='delivery-hub-prod-queue-v1';
+/* 本番（段階1）: 案件リストはGAS api_cases、ステータスは api_setDecision へ。
+   ?mock=1 で試作モック表示。完了等のイベント送信は段階2（今はローカルのみ）。 */
+var API_URL='https://script.google.com/macros/s/AKfycbxcQPRdgT4niOmlhP5c6mfKZr5aeDhKqgwYBlxpUqtCT2h05zYcI6P_VD8SFWub87-gAw/exec';
+var MOCK_MODE=false;
+var params=new URLSearchParams(location.search);
+  var DATA = [
+    { city:"立川市", short:"立川", towns:["錦町","富士見町","高松町","曙町","幸町","栄町","柴崎町","砂川町","柏町","羽衣町","上砂町","若葉町","緑町","泉町","一番町","二番町","西砂町"] },
+    { city:"国立市", short:"国立", towns:["青柳","西","富士見台","中","東","谷保","北","矢川","泉","石田"] },
+    { city:"国分寺市", short:"国分寺", towns:["新町","西町","光町","日吉町","戸倉","北町","内藤","泉町","高木町","並木町","本多","東恋ヶ窪","西恋ヶ窪","南町","本町","東元町","西元町"] },
+    { city:"昭島市", short:"昭島", towns:["中神町","玉川町","もくせいの杜","福島町","東町","郷地町","緑町","松原町","宮沢町","上川原町","田中町","大神町","拝島町","昭和町","つつじが丘","朝日町","美堀町","榎町","武蔵野"] },
+    { city:"日野市", short:"日野", towns:["日野","日野本町","万願寺","神明","高幡","三沢","百草","程久保","落川","新井","石田","旭が丘","大坂上","東豊田","豊田","多摩平","平山","南平","東平山","西平山","川辺堀之内","上田","宮","栄町","さくら町","下田","新町","日野台","富士町"] },
+    { city:"小平市", short:"小平", towns:["小川町","小川東町","上水本町","上水新町","花小金井","仲町","美園町","小川西町","学園東町","学園西町","鈴木町","天神町","大沼町","御幸町","回田町","中島町","喜平町","上水南町","津田町","栄町","たかの台","花小金井南町"] },
+    { city:"東大和市", short:"東大和", towns:["桜が丘","向原","清水","中央","南街","奈良橋","高木","立野","仲原","湖畔","芋窪","蔵敷","狭山"] },
+    { city:"武蔵村山市", short:"武蔵村山", towns:["学園","大南","三ツ木","本町","中央","緑が丘","残堀","岸","中原","伊奈平","神明","榎","中藤","三ツ藤"] },
+    { city:"府中市", short:"府中", towns:["宮西町","宮町","寿町","府中町","緑町","片町","本町","矢崎町","日鋼町","美好町","幸町","紅葉丘","若松町","白糸台","小柳町","是政","押立町","車返","天神町","南町","住吉町","分梅町","栄町","晴見町","浅間町","八幡町","新町","武蔵台","北山町","西原町","四谷","日新町","本宿町","西府町","中河原","東芝町","弥生町","朝日町","清水が丘","多磨町","日吉町"] }
+  ];
+
+var MOCK={
+  effHourly:1350, offeredMin:21, price:373,
+  pickups:[{store:'南口マック',lat:35.6968,lng:139.4138},{store:'松屋北口店',lat:35.6988,lng:139.4145},{store:'ケンタッキー立川店',lat:35.6982,lng:139.4125}],
+  drops:[
+    {city:'立川市',town:'柴崎町',chome:'2',returnMin:0,lat:35.6925,lng:139.4100},
+    {city:'国立市',town:'青柳',chome:'1',returnMin:8,lat:35.6830,lng:139.4320},
+    {city:'日野市',town:'万願寺',chome:'6',returnMin:20,lat:35.6710,lng:139.4230}
+  ]
+};
+/* 追い追加モック: ppddでP1完了後に押すと、現在位置（P1）から近い
+   ケンタッキー→錦町がP3/D3として距離順に組み込まれる想定の座標。 */
+var ADDITIONAL_MOCK=[
+  {store:'ケンタッキー立川店',slat:35.6982,slng:139.4125,city:'立川市',town:'錦町',chome:'2',returnMin:0,lat:35.6950,lng:139.4090,price:340,offeredMin:16},
+  {store:'南口マック',slat:35.6968,slng:139.4138,city:'立川市',town:'高松町',chome:'1',returnMin:5,lat:35.7030,lng:139.4170,price:320,offeredMin:14},
+  {store:'松屋北口店',slat:35.6988,slng:139.4145,city:'立川市',town:'曙町',chome:'2',returnMin:0,lat:35.6990,lng:139.4190,price:320,offeredMin:13}
+];
+function nowMs(){return Date.now();}
+function fmtClock(sec){var sign=sec<0?'+':'';var a=Math.abs(sec);var m=Math.floor(a/60),s=a%60;return sign+m+':'+(s<10?'0':'')+s;}
+function fmtTime(ms){var d=new Date(ms);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);}
+function loadJSON(k,f){try{var v=localStorage.getItem(k);return v?JSON.parse(v):f;}catch(e){return f;}}
+function saveJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function save(){saveJSON(LS_STATE,state);}
+
+function sequenceFromScenario(scen){
+  var pc=0,dc=0,out=[];
+  scen.split('').forEach(function(c){out.push(c==='p'?('P'+(pc++)):('D'+(dc++)));});
+  return out;
+}
+var state=loadJSON(LS_STATE,null);
+var pS=params.get('s');
+MOCK_MODE=params.get('mock')==='1'||!!pS;
+var CASE_SEED=[
+ {minAgo:2,store:'南口マック',slat:35.6968,slng:139.4138,city:'立川市',town:'錦町',chome:'2',returnMin:0,lat:35.6950,lng:139.4090,price:329,offeredMin:15,status:'unset'},
+ {minAgo:6,store:'ケンタッキー立川店',slat:35.6982,slng:139.4125,city:'国立市',town:'青柳',chome:'2',returnMin:8,lat:35.6820,lng:139.4350,price:373,offeredMin:17,status:'unset'},
+ {minAgo:11,store:'松屋北口店',slat:35.6988,slng:139.4145,city:'立川市',town:'高松町',chome:'1',returnMin:5,lat:35.7030,lng:139.4170,price:320,offeredMin:14,status:'declined'},
+ {minAgo:16,store:'南口マック',slat:35.6968,slng:139.4138,city:'立川市',town:'柴崎町',chome:'2',returnMin:0,lat:35.6925,lng:139.4100,price:373,offeredMin:21,status:'accepted',linked:true},
+ {minAgo:24,store:'スタバ ルミネ立川店',slat:35.6985,slng:139.4130,city:'立川市',town:'曙町',chome:'2',returnMin:0,lat:35.6990,lng:139.4190,price:320,offeredMin:13,status:'test'},
+ {minAgo:31,store:'バーミヤン北口店',slat:35.7000,slng:139.4120,city:'立川市',town:'若葉町',chome:'1',returnMin:13,lat:35.7140,lng:139.3980,price:450,offeredMin:24,status:'declined'},
+ {minAgo:39,store:'松屋北口店',slat:35.6988,slng:139.4145,city:'国立市',town:'中',chome:'1',returnMin:11,lat:35.6870,lng:139.4460,price:410,offeredMin:22,status:'cancelled'},
+ {minAgo:47,store:'南口マック',slat:35.6968,slng:139.4138,city:'日野市',town:'万願寺',chome:'6',returnMin:20,lat:35.6710,lng:139.4230,price:520,offeredMin:27,status:'completed'},
+ {minAgo:55,store:'ケンタッキー立川店',slat:35.6982,slng:139.4125,city:'立川市',town:'富士見町',chome:'3',returnMin:5,lat:35.6900,lng:139.4050,price:340,offeredMin:16,status:'unset'},
+ {minAgo:63,store:'松屋北口店',slat:35.6988,slng:139.4145,city:'立川市',town:'栄町',chome:'3',returnMin:8,lat:35.7060,lng:139.4240,price:360,offeredMin:18,status:'completed'}
+];
+function seedCases(t){
+  return CASE_SEED.map(function(c,i){
+    var o={};Object.keys(c).forEach(function(k){o[k]=c[k];});
+    o.id='case-'+(i+1);o.at=t-c.minAgo*60000;o.linkedIds=c.linked?['P0','D0']:null;
+    return o;
+  });
+}
+function startNew(scen){
+  var t=nowMs(), np=(scen.match(/p/g)||[]).length, nd=(scen.match(/d/g)||[]).length;
+  var prevSession=(typeof state!=='undefined'&&state)?state:null;
+  state={id:(MOCK_MODE?'mock-':'hub-')+t,scenario:scen,
+    effHourly:MOCK_MODE?MOCK.effHourly:null,offeredMin:MOCK_MODE?MOCK.offeredMin:0,
+    price:MOCK_MODE?MOCK.price:null,
+    acceptedAt:t,currentAcceptedAt:t,deadline:t+(MOCK_MODE?MOCK.offeredMin:0)*60000,cancelledAt:null,activeDrop:0,
+    sessionStartedAt:prevSession&&prevSession.sessionStartedAt?prevSession.sessionStartedAt:t,
+    sessionCompleted:prevSession&&prevSession.sessionCompleted?prevSession.sessionCompleted:0,
+    lastUndo:null,
+    pickups:MOCK_MODE?MOCK.pickups.slice(0,np).map(function(p,i){return{store:p.store,lat:p.lat,lng:p.lng,doneAt:null,groupId:'g1',groupSeq:1,displayNo:i+1};}):[],
+    drops:MOCK_MODE?MOCK.drops.slice(0,nd).map(function(d,i){return{city:d.city,town:d.town,chome:d.chome,returnMin:d.returnMin,lat:d.lat,lng:d.lng,banchi:'',doneAt:null,groupId:'g1',groupSeq:1,displayNo:i+1};}):[],
+    sequence:MOCK_MODE?sequenceFromScenario(scen):[],cases:MOCK_MODE?seedCases(t):[]};
+  save();
+}
+if(!state||(pS&&['pd','pdd','ppdd','pddd','ppdpdd'].indexOf(pS)>=0&&state.scenario!==pS)){
+  startNew(pS&&['pd','pdd','ppdd','pddd','ppdpdd'].indexOf(pS)>=0?pS:'pd');
+}
+if(!state.sequence){ /* v2状態からの移行: P全部→D全部 */
+  state.sequence=state.pickups.map(function(_,i){return 'P'+i;})
+    .concat(state.drops.map(function(_,i){return 'D'+i;}));
+  save();
+}
+
+if(!state.cases){state.cases=MOCK_MODE?seedCases(nowMs()):[];save();}
+/* v23移行: セッション済み件数・現在案件の受諾時刻を補完し、
+   完了済みドロップ行はスクロールアウト済みとして畳む（再読込でも戻らない）。 */
+if(state.sessionCompleted==null)state.sessionCompleted=state.drops.filter(function(d){return d.doneAt;}).length;
+if(!state.sessionStartedAt)state.sessionStartedAt=state.acceptedAt;
+if(!state.currentAcceptedAt)state.currentAcceptedAt=state.acceptedAt;
+if(state.lastUndo===undefined)state.lastUndo=null;
+/* v24移行: 番号表示用メタ（グループ・表示番号）を補完する */
+state.pickups.forEach(function(p,i){if(!p.groupId)p.groupId='g1';if(!p.groupSeq)p.groupSeq=1;if(!p.displayNo)p.displayNo=i+1;});
+state.drops.forEach(function(d,i){if(!d.groupId)d.groupId='g1';if(!d.groupSeq)d.groupSeq=1;if(!d.displayNo)d.displayNo=i+1;});
+cleanupScrolledOut();save();
+/* 旧状態へ座標を補完（自動順序用） */
+state.pickups.forEach(function(p,i){if(p.lat==null&&MOCK.pickups[i]){p.lat=MOCK.pickups[i].lat;p.lng=MOCK.pickups[i].lng;}});
+state.drops.forEach(function(d,i){if(d.lat==null&&MOCK.drops[i]){d.lat=MOCK.drops[i].lat;d.lng=MOCK.drops[i].lng;}});
+
+/* 送信キュー */
+var queue=loadJSON(LS_QUEUE,[]);
+var elStatus=document.getElementById('status');
+function setStatus(msg){elStatus.textContent=msg||(queue.length?('ステータス未送信 '+queue.length+'件（再送待ち）'):(MOCK_MODE?'モック表示中':'送信済み'));}
+var DECISION_JA={accepted:'受けた',declined:'蹴った',unset:'未設定',test:'テスト',cancelled:'キャンセル',completed:'済み'};
+function callApi(action,args){
+  return fetch(API_URL,{method:'POST',body:JSON.stringify({action:action,args:args})})
+    .then(function(r){return r.json();});
+}
+function postEvent(type,extra){
+  /* 段階1でサーバーへ送るのは案件ステータスのみ。完了/並べ替え等は
+     段階2のイベント受信までローカル保持（GASへ素のJSONを送ると
+     キャプチャとして誤処理されるため送らない）。 */
+  if(type!=='case_status'||MOCK_MODE)return;
+  var ev={type:type,caseId:extra.caseId,to:extra.to,eventAt:new Date(nowMs()).toISOString()};
+  queue.push(ev);saveJSON(LS_QUEUE,queue);flushQueue();
+}
+var flushing=false;
+function flushQueue(){
+  if(flushing)return;
+  if(!queue.length){setStatus();return;}
+  if(MOCK_MODE){setStatus();return;}
+  flushing=true;
+  var ev=queue[0];
+  callApi('setDecision',[ev.caseId,DECISION_JA[ev.to]||'未設定'])
+    .then(function(res){
+      flushing=false;
+      if(res&&res.status==='ok'){queue.shift();saveJSON(LS_QUEUE,queue);flushQueue();}
+      else setStatus('ステータス送信失敗（保持中）: '+((res&&res.status)||'応答なし'));
+    })
+    .catch(function(){flushing=false;setStatus('送信失敗 '+queue.length+'件保持（復帰/再読込で再送）');});
+}
+/* 案件リスト取得（api_cases）。未送信ステータスがある案件はローカルを優先し、
+   メイン画面との連携（linkedIds）は保持する。失敗時は既存表示のまま。 */
+var casesLoading=false;
+function fetchCases(){
+  if(MOCK_MODE||casesLoading)return;
+  casesLoading=true;
+  callApi('cases',[20]).then(function(res){
+    casesLoading=false;
+    if(!res||res.status!=='ok'||!res.cases){setStatus('案件取得失敗（既存表示のまま）');return;}
+    var pending={};
+    queue.forEach(function(ev){pending[ev.caseId]=ev.to;});
+    var local={};
+    state.cases.forEach(function(c){local[c.id]=c;});
+    state.cases=res.cases.map(function(c){
+      var old=local[c.id];
+      return {id:c.id,at:c.at||nowMs(),store:c.store,slat:c.slat,slng:c.slng,
+        city:c.city||'',town:c.town||'',chome:c.chome||'',
+        returnMin:c.returnMin,lat:null,lng:null,
+        price:c.price,offeredMin:c.offeredMin||0,effHourly:c.effHourly,
+        additional:!!c.additional,multiplier:c.multiplier||1,
+        status:pending[c.id]||c.status||'unset',
+        linkedIds:old?old.linkedIds:null,origin:old?old.origin:null};
+    });
+    save();renderCases();
+    setStatus('案件リスト更新 '+fmtTime(nowMs())+(queue.length?'（未送信'+queue.length+'件）':''));
+  }).catch(function(){casesLoading=false;setStatus('案件取得失敗（オフライン？既存表示のまま）');});
+}
+window.addEventListener('online',flushQueue);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){flushQueue();tick();}});
+if('wakeLock' in navigator)navigator.wakeLock.request('screen').catch(function(){});
+
+/* 表示 */
+var elEff=document.getElementById('stat-eff'),elRet=document.getElementById('stat-ret'),
+ elTimer=document.getElementById('stat-timer'),elTimerBox=document.getElementById('stat-timer-box'),
+ elProgress=document.getElementById('progress'),elRows=document.getElementById('rows'),
+ btnCopy=document.getElementById('btn-copy'),btnNavi=document.getElementById('btn-navi'),
+ btnAdd=document.getElementById('btn-add'),btnCancel=document.getElementById('btn-cancel');
+
+function itemById(id){return id.charAt(0)==='P'?state.pickups[+id.slice(1)]:state.drops[+id.slice(1)];}
+/* 表示番号: 追い追加は現在の配達の中で続き（P3/D3）、次の案件はP1/D1から
+   始まる。次の案件が画面に残っている間は「2・P1」と案件番号を付けて区別する。 */
+function groupSeqOf(it){return it&&it.groupSeq?it.groupSeq:1;}
+function displayLabel(id){
+  var it=itemById(id),no=it&&it.displayNo?it.displayNo:(+id.slice(1)+1),gs=groupSeqOf(it);
+  return (gs>1?gs+'・':'')+id.charAt(0)+no;
+}
+function maxGroupSeq(){
+  var m=1;
+  state.pickups.concat(state.drops).forEach(function(it){
+    if(it&&!it.cancelledAt&&!it.scrolledOutAt&&groupSeqOf(it)>m)m=groupSeqOf(it);});
+  return m;
+}
+function steps(order){
+  return (order||state.sequence).filter(function(id){var it=itemById(id);return it&&!it.cancelledAt&&!it.scrolledOutAt;}).map(function(id){
+    var kind=id.charAt(0),idx=+id.slice(1);
+    var item=kind==='P'?state.pickups[idx]:state.drops[idx];
+    return {id:id,kind:kind,idx:idx,label:displayLabel(id),done:!!(item&&item.doneAt)};
+  });
+}
+function currentStep(){var s=steps();for(var i=0;i<s.length;i++)if(!s[i].done)return s[i];return null;}
+function dropAddress(d){return d.city+d.town+d.chome+'丁目'+d.banchi;}
+function activeDrop(){return state.drops[state.activeDrop];}
+function hasActiveUndone(){return steps().some(function(x){return !x.done;});}
+function allDone(){return !hasActiveUndone()&&(state.sessionCompleted>0||steps().length>0);}
+function completedCount(){return state.sessionCompleted||0;}
+function pairedPickupIdx(dropIdx){
+  var d=state.drops[dropIdx];
+  if(d&&d.caseId){for(var i=0;i<state.pickups.length;i++)if(state.pickups[i].caseId===d.caseId)return i;}
+  return Math.min(dropIdx,state.pickups.length-1);
+}
+function dropsPairedTo(pickupIdx){
+  return state.drops.map(function(d,i){return i;}).filter(function(i){
+    return pairedPickupIdx(i)===pickupIdx&&!state.drops[i].cancelledAt;});
+}
+function findCaseForDrop(dropIdx){
+  var d=state.drops[dropIdx],id='D'+dropIdx;
+  return state.cases.filter(function(c){
+    return (d&&d.caseId&&c.id===d.caseId)||(c.linkedIds&&c.linkedIds.indexOf(id)>=0);})[0]||null;
+}
+function findCaseForPickup(pickupIdx){
+  var p=state.pickups[pickupIdx],id='P'+pickupIdx;
+  return state.cases.filter(function(c){
+    return (p&&p.caseId&&c.id===p.caseId)||(c.linkedIds&&c.linkedIds.indexOf(id)>=0);})[0]||null;
+}
+/* 完了済みドロップ（と、対応ドロップが全て終わったピック）を畳む。
+   ピック完了・ドロップ未完了の行は残す。 */
+function cleanupScrolledOut(){
+  state.drops.forEach(function(d,i){
+    if(d.doneAt&&!d.scrolledOutAt)d.scrolledOutAt=d.doneAt;
+  });
+  state.pickups.forEach(function(p,i){
+    if(p.doneAt&&!p.scrolledOutAt){
+      var ds=dropsPairedTo(i);
+      if(ds.length&&ds.every(function(di){return state.drops[di].doneAt||state.drops[di].cancelledAt;}))
+        p.scrolledOutAt=p.doneAt;
+    }
+  });
+  state.sequence=state.sequence.filter(function(id){
+    var it=itemById(id);return it&&!it.cancelledAt&&!it.scrolledOutAt;});
+}
+function reducedMotion(){return window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function ensureCurrentVisible(){
+  var cur=currentStep();if(!cur)return;
+  var row=elRows.querySelector('.row[data-id="'+cur.id+'"]');if(!row)return;
+  var r=row.getBoundingClientRect(),topLimit=72;
+  if(r.top<topLimit||r.bottom>window.innerHeight)
+    row.scrollIntoView({block:'start',behavior:reducedMotion()?'auto':'smooth'});
+}
+
+var ICON={
+ chevron:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+ check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
+ drag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+ del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h10a2 2 0 012 2v10a2 2 0 01-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>'
+};
+function renderProgress(order){
+  elProgress.innerHTML='';var cur=currentStep();
+  var list=steps(order);
+  if(completedCount()>0||!list.length){
+    var dc=document.createElement(state.lastUndo?'button':'div');if(state.lastUndo)dc.type='button';dc.className='chip done-count';
+    dc.textContent='済み '+completedCount()+'件';
+    dc.setAttribute('aria-label','完了済み'+completedCount()+'件'+(state.lastUndo?'。タップで直前の完了を取り消す':''));
+    if(state.lastUndo){dc.title='タップで取り消し: '+state.lastUndo.label;
+      dc.addEventListener('click',function(){undoLast();});}
+    elProgress.appendChild(dc);
+  }
+  if(!list.length){
+    var w=document.createElement('div');w.className='chip waiting';
+    w.textContent='次の案件待ち';elProgress.appendChild(w);return;
+  }
+  list.forEach(function(s,i){
+    if(i>0){var a=document.createElement('div');a.className='arrow';a.innerHTML=ICON.chevron;elProgress.appendChild(a);}
+    var c=document.createElement('div');
+    c.className='chip kind-'+s.kind.toLowerCase()+(s.done?' done':(cur&&cur.kind===s.kind&&cur.idx===s.idx?' current':''));
+    c.innerHTML=(s.done?ICON.check:'')+s.label;
+    elProgress.appendChild(c);
+  });
+}
+function makeHandle(id){
+  var h=document.createElement('button');h.type='button';h.className='drag-handle';
+  h.innerHTML=ICON.drag;h.setAttribute('aria-label',displayLabel(id)+'をドラッグして並べ替え');
+  h.addEventListener('pointerdown',function(e){startDrag(e,id);});
+  return h;
+}
+
+/* レーン識別色: iOS system color系（単色、グラデーションなし） */
+var PAIR_COLORS=['#5b8def','#9a7fd4','#d99a4e','#6aa9c9','#c97a8a','#6aa99a'];
+var LANE_X=[4,12,20]; /* 最大3レーン、レール幅24px固定（design-spec.md） */
+function pairOf(s){return s.kind==='P'?s.idx:Math.max(0,pairedPickupIdx(s.idx));}
+/* 対応表示は線で確定（2026-12-27 ユーザー選択「線良いねこれでいこう」）。
+   バッジ/ティント/枠/ハイライト/形の切替コードは削除済み。 */
+function makeRail(){
+  var r=document.createElement('div');r.className='pair-rail';r.setAttribute('aria-hidden','true');return r;
+}
+/* 区間彩色: 重なる対応区間は別レーン、最大3。4件以上重なれば最も早く空くレーンを再利用（薄表示） */
+function assignLanes(groups,pos){
+  var ivs=Object.keys(groups).map(function(g){
+    var ps=groups[g].map(function(id){return pos[id];});
+    return {g:g,min:Math.min.apply(null,ps),max:Math.max.apply(null,ps)};
+  }).sort(function(a,b){return a.min-b.min||a.max-b.max;});
+  var laneEnd=[-1,-1,-1],out={};
+  ivs.forEach(function(iv){
+    var lane=-1;
+    for(var i=0;i<3;i++){if(laneEnd[i]<iv.min){lane=i;break;}}
+    var reused=false;
+    if(lane<0){lane=laneEnd.indexOf(Math.min.apply(null,laneEnd));reused=true;}
+    laneEnd[lane]=iv.max;
+    out[iv.g]={lane:lane,min:iv.min,max:iv.max,reused:reused,
+      color:PAIR_COLORS[(+iv.g)%PAIR_COLORS.length]};
+  });
+  return out;
+}
+/* 対応線は案件ごとに1本の連続パスで描く（v21）。下地トラックや
+   背骨＋分岐の並走は二重に見えるので描かない。カード側で水平・
+   レーン側で垂直に接する3次ベジェのS字カーブで入り、縦に走って
+   S字カーブで出る。ドラッグ中はプレビュー順のスロット位置で再描画する。 */
+function updateRails(order){
+  var list=steps(order),pos={},byId={};
+  list.forEach(function(s,i){pos[s.id]=i;byId[s.id]=s;});
+  var groups={};
+  list.forEach(function(s){var g=pairOf(s);(groups[g]=groups[g]||[]).push(s.id);});
+  var lanes=assignLanes(groups,pos);
+  /* スロット中心y: DOMの行位置から取る（ドラッグのtransformはoffsetTopに影響しない） */
+  var rows=Array.prototype.filter.call(elRows.children,function(r){return r.classList.contains('row');});
+  function slotY(i){var r=rows[i];return r?r.offsetTop+r.offsetHeight/2:i*ROW_PITCH+38;}
+  var H=elRows.scrollHeight||(list.length*ROW_PITCH);
+  var svg=elRows.querySelector('.pair-svg');
+  if(!svg){
+    svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','pair-svg');svg.setAttribute('aria-hidden','true');
+    elRows.appendChild(svg);
+  }
+  svg.style.display='';
+  svg.setAttribute('width','28');svg.setAttribute('height',H);
+  svg.setAttribute('viewBox','0 0 28 '+H);
+  var EDGE=28,out='';
+  /* 案件ごとに1本だけ: 下地トラックも背骨＋分岐の並走も描かない。
+     カード端(EDGE,y0)からS字カーブでレーンへ入り、縦に走って、
+     S字カーブでカード端(EDGE,y1)へ出る単一の連続パス（サブパスなし）。
+     中間端点は分岐を出さず、縦線上のドットだけで示す。 */
+  function curveIn(x,y,dy){
+    var cx=x+(EDGE-x)*0.22;
+    return 'M'+EDGE+','+y+' C'+cx+','+y+' '+x+','+(y+dy*0.42)+' '+x+','+(y+dy);
+  }
+  function curveOut(x,y,dy){
+    var cx=x+(EDGE-x)*0.22;
+    return 'C'+x+','+(y-dy*0.42)+' '+cx+','+y+' '+EDGE+','+y;
+  }
+  var cur=currentStep();
+  Object.keys(groups).forEach(function(g){
+    var iv=lanes[g],x=LANE_X[iv.lane];
+    var ids=groups[g].slice().sort(function(a,b){return pos[a]-pos[b];});
+    var ys=ids.map(function(id){return slotY(pos[id]);});
+    var allDone=ids.every(function(id){return byId[id].done;});
+    var op=allDone?0.35:(iv.reused?0.55:1);
+    var d;
+    if(ys.length===1){
+      /* 単独端点: カード端からS字でレーンへ入る短い1本 */
+      d=curveIn(x,ys[0],22);
+    }else{
+      var y0=ys[0],y1=ys[ys.length-1];
+      /* カーブの縦幅: 行間隔に対して大きめに取り、緩やかに曲げる */
+      var dy=Math.min(26,(y1-y0)/2.6);
+      d=curveIn(x,y0,dy)+' V'+(y1-dy)+' '+curveOut(x,y1,dy);
+    }
+    out+='<path class="core" d="'+d+'" stroke="'+iv.color+'" opacity="'+op+'"/>';
+    ids.forEach(function(id,i){
+      var s=byId[id],y=ys[i],dop=s.done?0.35:1;
+      /* ドットはパスの上に1個だけ: 両端はカード端の接続点、
+         中間端点はレーン縦線の上。リング＋中心点の二重円は使わない。 */
+      var dx=(i===0||i===ids.length-1)?EDGE:x;
+      out+='<circle class="'+(s.kind==='P'?'dot-p':'dot-d')+'" cx="'+dx+'" cy="'+y+'" r="5" opacity="'+dop+'"/>';
+    });
+  });
+  svg.innerHTML=out;
+}
+function renderRows(){
+  elRows.innerHTML='';var cur=currentStep();
+  elRows.className='rows';
+  var prevGroupId=null;
+  steps().forEach(function(s){
+    var it0=itemById(s.id),gid=it0&&it0.groupId?it0.groupId:'g1';
+    if(prevGroupId!==null&&gid!==prevGroupId&&groupSeqOf(it0)>1){
+      var div=document.createElement('div');div.className='group-divider';
+      var dsp=document.createElement('span');
+      dsp.textContent='次の案件（案件'+groupSeqOf(it0)+'）・ここからP1/D1';
+      div.appendChild(dsp);elRows.appendChild(div);
+    }
+    prevGroupId=gid;
+    var i=s.idx;
+    var isCur=cur&&cur.id===s.id;
+    var row=document.createElement('div');
+    row.className='row kind-'+s.kind.toLowerCase()+(isCur?' current':'')+(s.done?' done':'');
+    row.appendChild(makeRail());
+    row.dataset.id=s.id;
+    var pg=pairOf(s);row.dataset.pair=pg;
+    if(s.kind==='P'){
+      var p=state.pickups[i];
+      var main=document.createElement('button');main.type='button';main.className='row-main';
+      main.setAttribute('aria-label',displayLabel(s.id)+'ピックを編集');
+      var m=document.createElement('div');m.className='main';var tp=document.createElement('span');tp.className='tag-p';tp.textContent=displayLabel(s.id)+' ';m.appendChild(tp);m.appendChild(document.createTextNode(p.store));
+      var sub=document.createElement('div');sub.className='sub';
+      sub.textContent=p.doneAt?('ピック完了 '+fmtTime(p.doneAt)):
+        ((p.origin==='additional'?'追い ・ ':'')+(groupSeqOf(p)>1?'案件'+groupSeqOf(p)+' ・ ':'')+'タップで店名修正');
+      main.appendChild(m);main.appendChild(sub);
+      main.addEventListener('click',function(){openEditor('P',i);});
+      var done=document.createElement('button');done.type='button';done.className='btn-done kind-p'+(p.doneAt?' done':'');
+      done.textContent=p.doneAt?'ピック済':'ピック完了';done.disabled=!!p.doneAt||!!state.cancelledAt;
+      done.addEventListener('click',function(){completePickup(i);});
+      row.appendChild(main);row.appendChild(done);row.appendChild(makeHandle(s.id));
+    }else{
+      var d=state.drops[i];
+      var main2=document.createElement('button');main2.type='button';main2.className='row-main';
+      main2.setAttribute('aria-label',displayLabel(s.id)+'ドロップを編集');
+      var m2=document.createElement('div');m2.className='main';
+      var td=document.createElement('span');td.className='tag-d';td.textContent=displayLabel(s.id)+' ';m2.appendChild(td);m2.appendChild(document.createTextNode(d.city+d.town+d.chome+'丁目'));
+      var b=document.createElement('span');
+      if(d.banchi){b.className='banchi';b.textContent=d.banchi;}else{b.className='placeholder';b.textContent='番地';}
+      m2.appendChild(b);
+      var sub2=document.createElement('div');sub2.className='sub';
+      sub2.textContent=d.doneAt?('ドロップ完了 '+fmtTime(d.doneAt)):
+        ((d.origin==='additional'?'追い ・ ':'')+(groupSeqOf(d)>1?'案件'+groupSeqOf(d)+' ・ ':'')+'戻り'+d.returnMin+'分 ・ タップで住所編集');
+      main2.appendChild(m2);main2.appendChild(sub2);
+      main2.addEventListener('click',function(){state.activeDrop=i;save();openEditor('D',i);});
+      var done2=document.createElement('button');done2.type='button';done2.className='btn-done kind-d'+(d.doneAt?' done':'');
+      done2.textContent=d.doneAt?'完了済':'ドロップ完了';done2.disabled=!!d.doneAt||!!state.cancelledAt;
+      done2.addEventListener('click',function(){completeDrop(i);});
+      row.appendChild(main2);row.appendChild(done2);row.appendChild(makeHandle(s.id));
+    }
+    elRows.appendChild(row);
+  });
+  updateRails(state.sequence);
+  if(window.requestAnimationFrame)requestAnimationFrame(function(){updateRails(state.sequence);});
+}
+
+/* ===== v23 連続配達: 完了スクロールアウト＋取り消し =====
+   ドロップ完了でその行（と対応ドロップが全て終わったピック行）を折り畳んで
+   シーケンスから外す。案件リストでは済みとして残る。次の案件は完了前でも
+   末尾に追加でき、済み件数・タイマーは案件をまたいで継続する。 */
+var pendingScrollOut=null;
+function snapshotForUndo(label,ids,caseObj){
+  var prev={};
+  ids.forEach(function(id){
+    var it=itemById(id);
+    prev[id]={doneAt:it.doneAt||null,cancelledAt:it.cancelledAt||null,scrolledOutAt:it.scrolledOutAt||null};
+  });
+  var insertIndex=ids.length?Math.min.apply(null,ids.map(function(id){
+    var ix=state.sequence.indexOf(id);return ix<0?state.sequence.length:ix;})):state.sequence.length;
+  return {label:label,ids:ids.slice(),prev:prev,insertIndex:insertIndex,
+    prevCase:caseObj?{id:caseObj.id,status:caseObj.status}:null,
+    prevActiveDrop:state.activeDrop,prevCompleted:completedCount(),at:nowMs()};
+}
+var undoBarKey=null,undoBarTimer=null;
+function renderUndo(){
+  var bar=document.getElementById('undo-bar'),msg=document.getElementById('undo-msg');
+  if(!state.lastUndo){bar.className='undo-bar';undoBarKey=null;return;}
+  var key=state.lastUndo.label+'@'+state.lastUndo.at;
+  if(key===undoBarKey)return; /* 自動で隠れた後は再表示しない（済みチップから取り消し可） */
+  undoBarKey=key;
+  msg.textContent=state.lastUndo.label;bar.className='undo-bar show';
+  if(undoBarTimer)clearTimeout(undoBarTimer);
+  undoBarTimer=setTimeout(function(){bar.className='undo-bar';},8000);
+}
+function finalizeScrollOut(){
+  if(!pendingScrollOut)return;
+  var pend=pendingScrollOut;pendingScrollOut=null;
+  if(pend.timer)clearTimeout(pend.timer);
+  pend.apply();
+  save();render();ensureCurrentVisible();
+}
+function animateScrollOut(ids,apply){
+  finalizeScrollOut();
+  var rows=ids.map(function(id){
+    return elRows.querySelector('.row[data-id="'+id+'"]');}).filter(Boolean);
+  if(reducedMotion()||!rows.length){apply();save();render();ensureCurrentVisible();return;}
+  pendingScrollOut={ids:ids.slice(),apply:apply,timer:null};
+  rows.forEach(function(row){
+    row.style.height=row.offsetHeight+'px';
+    row.classList.add('scrolling-out');
+  });
+  requestAnimationFrame(function(){
+    rows.forEach(function(row){row.style.height='0px';row.style.marginBottom='-8px';});
+    var t0=nowMs();
+    (function redraw(){
+      updateRails(state.sequence);
+      if(pendingScrollOut&&nowMs()-t0<340)requestAnimationFrame(redraw);
+    })();
+  });
+  pendingScrollOut.timer=setTimeout(finalizeScrollOut,340);
+}
+function completePickup(i){
+  var p=state.pickups[i];if(!p||p.doneAt)return;
+  finalizeScrollOut();
+  var undo=snapshotForUndo(displayLabel('P'+i)+' ピック完了',['P'+i],findCaseForPickup(i));
+  p.doneAt=nowMs();state.lastUndo=undo;save();
+  postEvent('pickup_complete',{pickupIndex:i,store:p.store,
+    sinceAcceptSec:Math.round((p.doneAt-(state.currentAcceptedAt||state.acceptedAt))/1000)});
+  render();setStatus(displayLabel('P'+i)+' ピック完了');
+}
+function completeDrop(i){
+  var d=state.drops[i];if(!d||d.doneAt)return;
+  finalizeScrollOut();
+  var caseObj=findCaseForDrop(i);
+  var pIdx=pairedPickupIdx(i),p=state.pickups[pIdx];
+  var removed=['D'+i];
+  var otherDrops=dropsPairedTo(pIdx).filter(function(di){return di!==i;});
+  if(p&&p.doneAt&&otherDrops.every(function(di){
+      return state.drops[di].doneAt||state.drops[di].cancelledAt;}))
+    removed.unshift('P'+pIdx);
+  var undo=snapshotForUndo(displayLabel('D'+i)+' ドロップ完了・済み'+(completedCount()+1)+'件',removed,caseObj);
+  d.doneAt=nowMs();state.sessionCompleted=completedCount()+1;
+  if(caseObj)caseObj.status='completed';
+  var next=state.drops.findIndex(function(x,xi){
+    return !x.doneAt&&!x.cancelledAt&&!x.scrolledOutAt&&xi!==i;});
+  if(next>=0)state.activeDrop=next;
+  state.lastUndo=undo;save();
+  postEvent('drop_complete',{dropIndex:i,address:dropAddress(d),sessionCompleted:state.sessionCompleted});
+  render();
+  var cur=currentStep();
+  setStatus(displayLabel('D'+i)+'完了・済み'+completedCount()+'件'+(cur?' 次は'+cur.label:' 次の案件待ち'));
+  animateScrollOut(removed,function(){
+    removed.forEach(function(id){var it=itemById(id);if(it)it.scrolledOutAt=nowMs();});
+    state.sequence=state.sequence.filter(function(id){return removed.indexOf(id)<0;});
+  });
+}
+function undoLast(){
+  var u=state.lastUndo;if(!u)return;
+  if(pendingScrollOut&&pendingScrollOut.ids.some(function(id){return u.ids.indexOf(id)>=0;})){
+    if(pendingScrollOut.timer)clearTimeout(pendingScrollOut.timer);
+    pendingScrollOut=null;
+  }
+  u.ids.forEach(function(id){
+    var it=itemById(id),prev=u.prev[id];if(!it||!prev)return;
+    it.doneAt=prev.doneAt;it.cancelledAt=prev.cancelledAt;it.scrolledOutAt=prev.scrolledOutAt;
+    if(state.sequence.indexOf(id)<0)
+      state.sequence.splice(Math.min(u.insertIndex,state.sequence.length),0,id);
+  });
+  if(u.prevCase){
+    var c=state.cases.filter(function(x){return x.id===u.prevCase.id;})[0];
+    if(c)c.status=u.prevCase.status;
+  }
+  state.activeDrop=u.prevActiveDrop;
+  state.sessionCompleted=u.prevCompleted;
+  state.lastUndo=null;save();
+  postEvent('undo',{action:u.label});
+  render();setStatus('取り消した: '+u.label);ensureCurrentVisible();
+}
+document.getElementById('btn-undo').addEventListener('click',undoLast);
+document.getElementById('btn-undo-close').addEventListener('click',function(){
+  state.lastUndo=null;save();renderUndo();
+});
+
+/* ドラッグ並べ替え: ハンドルを掴んで上下。行ピッチ70px（64+gap6）の固定スロットへ他行が寄る。
+   完了行も移動可（完了状態は保持）。チップはドラッグ中もプレビュー順で更新。 */
+var ROW_PITCH=72; /* 行64+gap8（design-spec.md） */
+function startDrag(e,id){
+  e.preventDefault();
+  var rows=Array.prototype.filter.call(elRows.children,function(r){return r.classList.contains('row');});
+  var from=state.sequence.indexOf(id);
+  if(from<0)return;
+  var dragRow=rows[from], startY=e.clientY, target=from;
+  dragRow.classList.add('dragging');
+  rows.forEach(function(r){if(r!==dragRow)r.classList.add('shift');});
+  var handle=e.currentTarget;
+  try{handle.setPointerCapture(e.pointerId);}catch(err){}
+  function previewOrder(){
+    var order=state.sequence.slice();
+    order.splice(from,1);order.splice(target,0,id);
+    return order;
+  }
+  function onMove(ev){
+    var dy=ev.clientY-startY;
+    dragRow.style.transform='translateY('+dy+'px)';
+    var t=Math.round(from+dy/ROW_PITCH);
+    target=Math.max(0,Math.min(state.sequence.length-1,t));
+    rows.forEach(function(r,i){
+      if(r===dragRow)return;
+      var shift=0;
+      if(from<target&&i>from&&i<=target)shift=-ROW_PITCH;
+      else if(target<from&&i>=target&&i<from)shift=ROW_PITCH;
+      r.style.transform=shift?('translateY('+shift+'px)'):'';
+    });
+    renderProgress(previewOrder());updateRails(previewOrder());
+  }
+  function onUp(){
+    handle.removeEventListener('pointermove',onMove);
+    handle.removeEventListener('pointerup',onUp);
+    handle.removeEventListener('pointercancel',onUp);
+    if(target!==from){
+      state.sequence=previewOrder();save();
+      postEvent('reorder',{order:state.sequence.map(displayLabel)});
+    }
+    render();
+  }
+  handle.addEventListener('pointermove',onMove);
+  handle.addEventListener('pointerup',onUp);
+  handle.addEventListener('pointercancel',onUp);
+}
+
+/* 自動順序提案: 現在位置から最近傍（nearest-neighbor）。制約: 各ドロップは対応ピックの後。
+   対応付けは同index（D1←P1, D2←P2...）、ピック不足のドロップは最後のピックに対応。
+   完了済みは固定し、未完了だけ並べ替える。直線距離のみ（道路・信号・建物コストなし）。 */
+var STATION={lat:35.6980,lng:139.4135};
+function coordOf(id){var k=id.charAt(0),i=+id.slice(1);var it=k==='P'?state.pickups[i]:state.drops[i];
+  return (it&&it.lat!=null)?{lat:it.lat,lng:it.lng}:STATION;}
+function distKm(a,b){var R=6371,dLa=(b.lat-a.lat)*Math.PI/180,dLn=(b.lng-a.lng)*Math.PI/180;
+  var h=Math.sin(dLa/2)*Math.sin(dLa/2)+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLn/2)*Math.sin(dLn/2);
+  return 2*R*Math.asin(Math.sqrt(h));}
+function pairPickup(dropIdx){return Math.min(dropIdx,state.pickups.length-1);}
+function startPos(){
+  var best=null,bestAt=0;
+  state.pickups.forEach(function(p,i){if(p.doneAt&&p.doneAt>bestAt){bestAt=p.doneAt;best='P'+i;}});
+  state.drops.forEach(function(d,i){if(d.doneAt&&d.doneAt>bestAt){bestAt=d.doneAt;best='D'+i;}});
+  return best?coordOf(best):STATION;
+}
+function routeKm(order){
+  var pos=startPos(),sum=0;
+  order.forEach(function(id){var c=coordOf(id);sum+=distKm(pos,c);pos=c;});
+  return sum;
+}
+function suggestOrder(){
+  var undone=state.sequence.filter(function(id){var s=steps([id])[0];return !s.done;});
+  var picked={};
+  state.pickups.forEach(function(p,i){if(p.doneAt)picked[i]=true;});
+  var rest=undone.slice(),out=[],pos=startPos();
+  while(rest.length){
+    var best=null,bestD=Infinity;
+    rest.forEach(function(id){
+      if(id.charAt(0)==='D'&&!picked[pairedPickupIdx(+id.slice(1))])return;
+      var d=distKm(pos,coordOf(id));
+      if(d<bestD){bestD=d;best=id;}
+    });
+    if(!best)break; /* 制約で進めない（通常起きない） */
+    out.push(best);rest.splice(rest.indexOf(best),1);
+    if(best.charAt(0)==='P')picked[+best.slice(1)]=true;
+    pos=coordOf(best);
+  }
+  return out.concat(rest);
+}
+var elAutoOrd=document.getElementById('auto-ord'),elAutoDist=document.getElementById('auto-dist'),
+ btnAuto=document.getElementById('btn-auto');
+var suggested=null;
+function renderAuto(){
+  var undone=state.sequence.filter(function(id){return !steps([id])[0].done;});
+  suggested=suggestOrder();
+  var label=displayLabel;
+  if(undone.length<2||state.cancelledAt){
+    elAutoOrd.textContent='自動順序 --';elAutoDist.textContent='未完了が2つ未満';
+    btnAuto.disabled=true;return;
+  }
+  var curKm=routeKm(undone),sugKm=routeKm(suggested);
+  var same=undone.join()===suggested.join();
+  elAutoOrd.textContent='自動: '+suggested.map(label).join(' › ');
+  elAutoDist.textContent='現在 '+curKm.toFixed(1)+'km → 自動 '+sugKm.toFixed(1)+'km'
+    +(same?'（今の順序が最短）':'（直線距離）');
+  btnAuto.disabled=same;
+}
+btnAuto.addEventListener('click',function(){
+  if(!suggested)return;
+  var done=state.sequence.filter(function(id){return steps([id])[0].done;});
+  state.sequence=done.concat(suggested);save();
+  postEvent('reorder',{order:state.sequence.map(displayLabel),auto:true});
+  render();
+});
+
+function render(){
+  elEff.textContent=state.effHourly!=null?'¥'+state.effHourly.toLocaleString():'--';
+  if(!activeDrop()||activeDrop().cancelledAt||activeDrop().doneAt||activeDrop().scrolledOutAt){
+    var nd=state.drops.findIndex(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;});
+    if(nd>=0)state.activeDrop=nd;
+  }
+  var d=activeDrop()&&!activeDrop().cancelledAt&&!activeDrop().doneAt&&!activeDrop().scrolledOutAt?activeDrop():null;
+  elRet.textContent=d&&d.returnMin!=null?d.returnMin+'分':'--';
+  document.querySelectorAll('#scenario button').forEach(function(b){b.className=b.dataset.s===state.scenario?'on':'';});
+  renderProgress();renderRows();renderAuto();
+  var addr=d?dropAddress(d):'',ready=!!(d&&d.banchi&&!/-$/.test(d.banchi));
+  btnCopy.disabled=!ready;
+  btnCopy.textContent=ready?('コピー：'+addr):(d?displayLabel('D'+state.activeDrop)+' 番地を入力':'次の案件待ち');
+  btnNavi.className=ready?'':'disabled';
+  btnNavi.href=ready?('shortcuts://run-shortcut?name='+encodeURIComponent('ナビタイムコピー')+'&input=text&text='+encodeURIComponent(addr)):'#';
+  btnAdd.disabled=state.drops.filter(function(x){
+    return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;}).length>=3||!hasActiveUndone();
+  btnCancel.disabled=!hasActiveUndone();
+  renderUndo();
+  tick();
+}
+function tick(){
+  if(!hasActiveUndone()){
+    if(completedCount()>0){
+      var last=0;
+      state.pickups.concat(state.drops).forEach(function(it){if(it.doneAt&&it.doneAt>last)last=it.doneAt;});
+      elTimer.textContent=last?fmtClock(Math.round((last-(state.currentAcceptedAt||state.acceptedAt))/1000)):'--:--';
+    }else elTimer.textContent='--:--';
+    elTimerBox.className='stat';return;
+  }
+  var remain=Math.round((state.deadline-nowMs())/1000);
+  elTimer.textContent=fmtClock(remain);elTimerBox.className='stat'+(remain<=0?' due':'');
+}
+
+/* 編集パネル */
+var elEditor=document.getElementById('editor'),elEdTitle=document.getElementById('ed-title'),
+ elEdDrop=document.getElementById('ed-drop'),elEdPickup=document.getElementById('ed-pickup'),
+ elEdCities=document.getElementById('ed-cities'),elEdTowns=document.getElementById('ed-towns'),
+ elEdStore=document.getElementById('ed-store-input'),
+ btnModeChome=document.getElementById('ed-mode-chome'),btnModeBanchi=document.getElementById('ed-mode-banchi');
+var edTarget=null,edMode='banchi';
+function openEditor(kind,idx){
+  edTarget={kind:kind,idx:idx};edMode='banchi';
+  elEditor.className='editor open';
+  if(kind==='P'){
+    elEdDrop.style.display='none';elEdPickup.style.display='';
+    elEdTitle.textContent=displayLabel('P'+idx)+' 店名';
+    elEdStore.value=state.pickups[idx].store;
+  }else{
+    elEdDrop.style.display='flex';elEdPickup.style.display='none';
+    renderEditor();
+  }
+}
+function closeEditor(){
+  if(edTarget&&edTarget.kind==='P'){
+    var v=elEdStore.value.trim();if(v)state.pickups[edTarget.idx].store=v;
+  }
+  edTarget=null;elEditor.className='editor';save();render();
+}
+document.getElementById('ed-close').addEventListener('click',closeEditor);
+function renderEditor(){
+  if(!edTarget||edTarget.kind!=='D')return;
+  var d=state.drops[edTarget.idx];
+  elEdTitle.textContent=displayLabel('D'+edTarget.idx)+' '+dropAddress(d);
+  elEdCities.innerHTML='';
+  DATA.forEach(function(c){
+    var b=document.createElement('button');b.type='button';b.textContent=c.short;
+    b.className=c.city===d.city?'on':'';
+    b.addEventListener('click',function(){
+      if(d.city!==c.city){d.city=c.city;d.town=c.towns[0];}
+      save();renderEditor();
+    });
+    elEdCities.appendChild(b);
+  });
+  var cityData=DATA.filter(function(c){return c.city===d.city;})[0]||DATA[0];
+  elEdTowns.innerHTML='';
+  cityData.towns.forEach(function(t){
+    var b=document.createElement('button');b.type='button';b.textContent=t;
+    b.className=t===d.town?'on':'';
+    b.addEventListener('click',function(){d.town=t;save();renderEditor();});
+    elEdTowns.appendChild(b);
+  });
+  btnModeChome.textContent='丁目：'+d.chome;btnModeChome.className=edMode==='chome'?'on':'';
+  btnModeBanchi.textContent='番地：'+(d.banchi||'—');btnModeBanchi.className=edMode==='banchi'?'on':'';
+}
+btnModeChome.addEventListener('click',function(){edMode='chome';renderEditor();});
+btnModeBanchi.addEventListener('click',function(){edMode='banchi';renderEditor();});
+var KEYS=['7','8','9','⌫','4','5','6','-','1','2','3','C','0','','','確定'];
+var elKeypad=document.getElementById('ed-keypad');
+KEYS.forEach(function(k){
+  var b=document.createElement('button');b.type='button';
+  b.className='key'+((k==='⌫'||k==='C'||k==='確定')?' fn':'');if(k==='⌫'){b.innerHTML=ICON.del;b.setAttribute('aria-label','削除');}else b.textContent=k;b.disabled=!k;
+  b.addEventListener('click',function(){
+    if(!edTarget||edTarget.kind!=='D')return;
+    var d=state.drops[edTarget.idx];
+    if(k==='確定'){closeEditor();return;}
+    if(edMode==='chome'){
+      if(k==='⌫'||k==='C')d.chome='';
+      else if(k!=='-'&&(d.chome+k).length<=2)d.chome=(d.chome==='0'?'':d.chome)+k;
+    }else{
+      if(k==='⌫')d.banchi=d.banchi.slice(0,-1);
+      else if(k==='C')d.banchi='';
+      else if(k==='-'){if(d.banchi&&!/-$/.test(d.banchi)&&(d.banchi.match(/-/g)||[]).length<3)d.banchi+='-';}
+      else if(d.banchi.replace(/-/g,'').length<9)d.banchi+=k;
+    }
+    save();renderEditor();
+  });
+  elKeypad.appendChild(b);
+});
+
+/* 操作 */
+document.querySelectorAll('#scenario button').forEach(function(b){
+  b.addEventListener('click',function(){startNew(b.dataset.s);render();setStatus();});
+});
+btnCopy.addEventListener('click',function(){
+  var d=activeDrop();if(!d||!d.banchi)return;var addr=dropAddress(d);
+  function done(ok){setStatus(ok?('コピー済み：'+addr):'コピー失敗（長押しで手動コピー）');}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(addr).then(function(){done(true);},function(){done(false);});
+  else{var ta=document.createElement('textarea');ta.value=addr;document.body.appendChild(ta);ta.select();
+    var ok=false;try{ok=document.execCommand('copy');}catch(e){}document.body.removeChild(ta);done(ok);}
+});
+/* 追い追加: 現在の配達にピック＋ドロップを距離順で組み込む。
+   例 ppddでP1完了後に来たらP3/D3になり、未完了分を最近傍法
+   （ピック→対応ドロップの制約付き）で並べ直す。完了行は位置固定、
+   スクロールアウト済みは戻らない。ドラッグでの上書きは従来通り可能。 */
+btnAdd.addEventListener('click',function(){
+  finalizeScrollOut();
+  var active=state.drops.filter(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;}).length;
+  var cur=currentStep();
+  if(active>=3||!cur)return;
+  var curItem=itemById(cur.id);
+  var gid=curItem&&curItem.groupId?curItem.groupId:'g1',gseq=groupSeqOf(curItem);
+  var no=1;
+  state.pickups.concat(state.drops).forEach(function(it){
+    if(it&&(it.groupId||'g1')===gid&&it.displayNo&&it.displayNo>=no)no=it.displayNo+1;});
+  var nAdd=state.cases.filter(function(c){return c.origin==='additional';}).length;
+  var src=ADDITIONAL_MOCK[nAdd%ADDITIONAL_MOCK.length];
+  var c={id:'case-add-'+nowMs(),at:nowMs(),store:src.store,slat:src.slat,slng:src.slng,
+    city:src.city,town:src.town,chome:src.chome,returnMin:src.returnMin,
+    lat:src.lat,lng:src.lng,price:src.price,offeredMin:src.offeredMin,
+    status:'accepted',origin:'additional',linkedIds:null};
+  state.cases.unshift(c);
+  var pi=state.pickups.length,di=state.drops.length;
+  state.pickups.push({store:src.store,lat:src.slat,lng:src.slng,doneAt:null,
+    caseId:c.id,groupId:gid,groupSeq:gseq,displayNo:no,origin:'additional'});
+  state.drops.push({city:src.city,town:src.town,chome:src.chome,returnMin:src.returnMin,
+    lat:src.lat,lng:src.lng,banchi:'',doneAt:null,
+    caseId:c.id,groupId:gid,groupSeq:gseq,displayNo:no,origin:'additional'});
+  c.linkedIds=['P'+pi,'D'+di];
+  state.sequence.push('P'+pi,'D'+di);
+  /* 未完了スロットだけを距離順に差し替える（完了行は固定） */
+  var suggested=suggestOrder(),si=0;
+  state.sequence=state.sequence.map(function(id){
+    return steps([id])[0].done?id:suggested[si++];});
+  state.deadline+=src.offeredMin*60000;save();
+  postEvent('additional',{caseId:c.id,count:active+1,
+    order:state.sequence.map(displayLabel)});
+  render();
+  var undone=steps().filter(function(x){return !x.done;})
+    .map(function(x){return x.label;}).join(' › ');
+  setStatus('追い追加 '+displayLabel('P'+pi)+'/'+displayLabel('D'+di)
+    +' を距離順に組込: '+undone);
+  ensureCurrentVisible();
+});
+/* 次の案件（モック）: ドロップ完了前でも末尾へpd追加。完了後なら
+   タイマーは現在時刻から再始動し、済み件数は継続する。 */
+var btnNext=document.getElementById('btn-next');
+btnNext.addEventListener('click',function(){
+  finalizeScrollOut();
+  var n=state.cases.length;
+  var store=MOCK.pickups[n%MOCK.pickups.length],drop=MOCK.drops[n%MOCK.drops.length];
+  var c={id:'case-next-'+nowMs(),at:nowMs(),store:store.store,slat:store.lat,slng:store.lng,
+    city:drop.city,town:drop.town,chome:drop.chome,returnMin:drop.returnMin,
+    lat:drop.lat,lng:drop.lng,price:373,offeredMin:21,status:'accepted',origin:'next',linkedIds:null};
+  state.cases.unshift(c);
+  state.cancelledAt=null;
+  appendCaseRows(c);save();
+  postEvent('next_case',{caseId:c.id,store:c.store,drop:c.city+c.town+c.chome});
+  render();
+  var cur=currentStep();
+  setStatus('次の案件を末尾に追加: '+displayLabel(c.linkedIds[0])+' '+c.store
+    +' → '+displayLabel(c.linkedIds[1])+' '+c.city+c.town+c.chome
+    +(cur?'（現在は'+cur.label+'）':''));
+  ensureCurrentVisible();
+});
+var cancelArmUntil=0;
+btnCancel.addEventListener('click',function(){
+  if(!hasActiveUndone())return;
+  if(nowMs()>cancelArmUntil){
+    cancelArmUntil=nowMs()+3000;btnCancel.textContent='本当にキャンセル？';btnCancel.className='confirm';
+    setTimeout(function(){if(nowMs()>cancelArmUntil){btnCancel.textContent='キャンセル';btnCancel.className='';}},3100);
+    return;
+  }
+  cancelArmUntil=0;
+  finalizeScrollOut();
+  var cur=currentStep();if(!cur)return;
+  var pIdx=cur.kind==='P'?cur.idx:pairedPickupIdx(cur.idx);
+  var ids=['P'+pIdx].concat(dropsPairedTo(pIdx).map(function(di){return 'D'+di;}))
+    .filter(function(id){var it=itemById(id);return it&&!it.doneAt&&!it.cancelledAt&&!it.scrolledOutAt;});
+  var caseObj=findCaseForPickup(pIdx)||(cur.kind==='D'?findCaseForDrop(cur.idx):null);
+  var undo=snapshotForUndo(displayLabel('P'+pIdx)+'の案件をキャンセル',ids,caseObj);
+  if(caseObj)caseObj.status='cancelled';
+  state.lastUndo=undo;save();
+  postEvent('cancel',{pickupIndex:pIdx,caseId:caseObj?caseObj.id:null});
+  btnCancel.textContent='キャンセル';btnCancel.className='';
+  renderUndo();setStatus('案件をキャンセル（取り消し可）');
+  animateScrollOut(ids,function(){
+    ids.forEach(function(id){var it=itemById(id);if(it)it.cancelledAt=nowMs();});
+    state.sequence=state.sequence.filter(function(id){return ids.indexOf(id)<0;});
+    var nd=state.drops.findIndex(function(x){return !x.doneAt&&!x.cancelledAt&&!x.scrolledOutAt;});
+    if(nd>=0)state.activeDrop=nd;
+  });
+});
+/* 案件リスト: 新しい順、受/拒/未設定/テスト/キャンセル/済み。
+   受にするとpd行をメインへ追加、受以外にすると連携行を外す。テストはメインに出ない。 */
+var CASE_STATUSES=[['accepted','受'],['declined','拒'],['unset','未設定'],['test','テスト'],['cancelled','キャンセル'],['completed','済み']];
+var elCases=document.getElementById('cases'),elCaseList=document.getElementById('case-list');
+function caseLabel(c){return c.store+' → '+c.city.replace(/市$/,'')+c.town+c.chome;}
+/* 次の案件として末尾へ追加する経路（「次の案件」ボタン・案件リストで受）。
+   番号はP1/D1から始まる。現在の配達が画面に残っている間は案件番号を
+   付けて「2・P1」と表示し、区切り行も出す。画面が空（全て済み）なら
+   素のP1/D1で始まる。順序は末尾固定で、距離順には組み込まない。 */
+function appendCaseRows(c){
+  var wasIdle=!hasActiveUndone();
+  var pi=state.pickups.length,di=state.drops.length;
+  var gseq=steps().length?maxGroupSeq()+1:1;
+  var gid='g-'+nowMs()+'-'+pi;
+  state.pickups.push({store:c.store,lat:c.slat,lng:c.slng,doneAt:null,caseId:c.id,
+    groupId:gid,groupSeq:gseq,displayNo:1,origin:'next'});
+  state.drops.push({city:c.city,town:c.town,chome:c.chome,returnMin:c.returnMin,lat:c.lat,lng:c.lng,banchi:'',doneAt:null,caseId:c.id,
+    groupId:gid,groupSeq:gseq,displayNo:1,origin:'next'});
+  state.sequence.push('P'+pi,'D'+di);
+  c.linkedIds=['P'+pi,'D'+di];
+  /* タイマー継続: 稼働中は提示分を延長、完了後（待機中）は今から再始動 */
+  if(wasIdle){state.currentAcceptedAt=nowMs();state.deadline=nowMs()+c.offeredMin*60000;}
+  else state.deadline+=c.offeredMin*60000;
+  if(!activeDrop()||activeDrop().doneAt||activeDrop().cancelledAt||activeDrop().scrolledOutAt)state.activeDrop=di;
+}
+function removeCaseRows(c){
+  if(!c.linkedIds)return;
+  c.linkedIds.forEach(function(id){
+    var it=id.charAt(0)==='P'?state.pickups[+id.slice(1)]:state.drops[+id.slice(1)];
+    if(it)it.cancelledAt=nowMs();
+  });
+  state.sequence=state.sequence.filter(function(id){return c.linkedIds.indexOf(id)<0;});
+  c.linkedIds=null;
+}
+function setCaseStatus(c,status){
+  if(c.status===status)return;
+  finalizeScrollOut();
+  var was=c.status;c.status=status;
+  if(status==='accepted'&&c.linkedIds&&was==='completed'){
+    /* 済み→受: 畳んだ行を末尾へ復帰させる（重複追加しない） */
+    var wasIdle=!hasActiveUndone(),dropWasDone=false;
+    c.linkedIds.forEach(function(id){
+      var it=itemById(id);if(!it)return;
+      if(id.charAt(0)==='D'&&it.doneAt)dropWasDone=true;
+      it.doneAt=null;it.cancelledAt=null;it.scrolledOutAt=null;
+      if(state.sequence.indexOf(id)<0)state.sequence.push(id);
+    });
+    if(dropWasDone)state.sessionCompleted=Math.max(0,completedCount()-1);
+    if(wasIdle){state.currentAcceptedAt=nowMs();state.deadline=nowMs()+c.offeredMin*60000;}
+    var di=+c.linkedIds[1].slice(1);state.activeDrop=di;
+  }else if(status==='completed'&&c.linkedIds){
+    /* 受→済み（手動）: 完了として畳み、済み件数へ数える */
+    var undo=snapshotForUndo(caseLabel(c)+'を済みに',c.linkedIds.slice(),{id:c.id,status:was});
+    var counted=false;
+    c.linkedIds.forEach(function(id){
+      var it=itemById(id);if(!it)return;
+      if(id.charAt(0)==='D'&&!it.doneAt)counted=true;
+      if(!it.doneAt)it.doneAt=nowMs();
+      it.scrolledOutAt=nowMs();
+    });
+    if(counted)state.sessionCompleted=completedCount()+1;
+    state.sequence=state.sequence.filter(function(id){return c.linkedIds.indexOf(id)<0;});
+    state.lastUndo=undo;
+  }else{
+    if(status==='accepted'&&!c.linkedIds){appendCaseRows(c);
+      setStatus('次の案件として末尾に追加: '+displayLabel(c.linkedIds[0])+' '+c.store
+        +' → '+displayLabel(c.linkedIds[1])+' '+c.city+c.town+c.chome);}
+    if(status!=='accepted'&&c.linkedIds)removeCaseRows(c);
+  }
+  if(status==='accepted'&&c.effHourly!=null)state.effHourly=c.effHourly;
+  save();
+  postEvent('case_status',{caseId:c.id,from:was,to:status,store:c.store,drop:c.city+c.town+c.chome});
+  render();renderCases();
+}
+function renderCases(){
+  elCaseList.innerHTML='';
+  state.cases.slice().sort(function(a,b){return b.at-a.at;}).forEach(function(c){
+    var row=document.createElement('div');row.className='case-row';
+    var main=document.createElement('div');main.className='case-main';main.textContent=caseLabel(c);
+    var sub=document.createElement('div');sub.className='case-sub';
+    sub.textContent=fmtTime(c.at)+(c.price!=null?' ・ ¥'+c.price:'')+' ・ '+c.offeredMin+'分'
+      +(c.returnMin!=null?' ・ 戻り'+c.returnMin+'分':'')+(c.additional?' ・ 追い':'')
+      +(c.multiplier>1?' ・ x'+c.multiplier:'');
+    var seg=document.createElement('div');seg.className='case-seg';
+    CASE_STATUSES.forEach(function(pair){
+      var b=document.createElement('button');b.type='button';
+      var on=c.status===pair[0];
+      b.className=on?('on'+((pair[0]==='declined'||pair[0]==='cancelled')?' bad':'')):'';
+      b.innerHTML=(on?ICON.check:'')+pair[1];
+      b.setAttribute('aria-label',caseLabel(c)+'を'+pair[1]+'にする');
+      (function(status){
+        var sx=0,sy=0,active=false;
+        b.addEventListener('pointerdown',function(e){active=true;sx=e.clientX;sy=e.clientY;});
+        b.addEventListener('pointermove',function(e){
+          if(active&&Math.hypot(e.clientX-sx,e.clientY-sy)>10)active=false;
+        });
+        b.addEventListener('pointercancel',function(){active=false;});
+        b.addEventListener('pointerup',function(e){
+          if(!active)return;active=false;
+          if(Math.hypot(e.clientX-sx,e.clientY-sy)>10)return;
+          setCaseStatus(c,status);
+        });
+        b.addEventListener('click',function(e){e.preventDefault();});
+      })(pair[0]);
+      seg.appendChild(b);
+    });
+    row.appendChild(main);row.appendChild(sub);row.appendChild(seg);
+    elCaseList.appendChild(row);
+  });
+}
+document.getElementById('btn-cases').addEventListener('click',function(){renderCases();elCases.className='editor open';fetchCases();});
+document.getElementById('cases-close').addEventListener('click',function(){elCases.className='editor';render();});
+
+if(MOCK_MODE)document.getElementById('scenario').style.display='';
+render();flushQueue();fetchCases();setInterval(tick,250);
+</script></body></html>

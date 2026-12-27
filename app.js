@@ -1878,12 +1878,87 @@
 
 
   /**
+   * 配達ハブ（hub.html）案件リスト用（2026-12-27 段階1）。
+   * 履歴（直近20件）から新しい順に、店舗→ドロップ簡易表記・価格・提示分・
+   * 戻り目安（logic.js）・ステータスを返す。番地以降の住所は返さない。
+   * ステータスは decision から変換: 受けた=accepted / 蹴った・レーダー負け=declined /
+   * 済み=completed / キャンセル=cancelled / テスト=test / 空=unset。
+   */
+  api_cases: function (limit) {
+    var n = parseInt(limit, 10);
+    if (!isFinite(n) || n < 1) n = 20;
+    if (n > 50) n = 50;
+    var history = this.readJson(this.HISTORY_FILE, []);
+    var mod = null;
+    try { mod = eval(this.loadSrc('logic', this.SRC_LOGIC)); } catch (logicErr) {}
+    var self = this;
+    var statusOf = function (h) {
+      switch (h.decision || '') {
+        case '受けた': return 'accepted';
+        case '蹴った': case 'レーダー負け': return 'declined';
+        case '済み': return 'completed';
+        case 'キャンセル': return 'cancelled';
+        case 'テスト': return 'test';
+        default: return h.doneAt ? 'completed' : 'unset';
+      }
+    };
+    var cases = history.slice(0, n).map(function (h) {
+      var address = String(h.address || '').replace(/\s+/g, '')
+        .replace(/[０-９]/g, function (c) { return '0123456789'['０１２３４５６７８９'.indexOf(c)]; });
+      var city = '', town = '', chome = '';
+      var m = address.match(/^(.+?[市区町村])([^0-9]+?)([0-9]+)丁目/);
+      if (m) { city = m[1]; town = m[2]; chome = m[3]; }
+      else {
+        m = address.match(/^(.+?[市区町村])([^0-9]+?)(?:[0-9]|$)/);
+        if (m) { city = m[1]; town = m[2]; }
+      }
+      var drop = null, eff = null, storeSimple = h.store || '';
+      if (mod) {
+        try { drop = mod._simpleDrop(h.address || ''); } catch (dropErr) {}
+        try { storeSimple = mod._simpleStoreName(h.store || ''); } catch (storeErr) {}
+        try {
+          eff = mod._effectiveHourly(
+            { store: h.store || '', price: h.price, minutes: h.minutes,
+              isAdditional: !!h.additional, multiplier: h.multiplier || 1 }, drop, false);
+        } catch (effErr) {}
+      }
+      var atDate = self.parseStampSec_(h.reqAt || '') || self.parseStamp(h.ts || '');
+      return {
+        id: h.id || h.imageId || '',
+        at: atDate ? atDate.getTime() : null,
+        ts: h.ts || '',
+        store: storeSimple,
+        storeFull: h.store || '',
+        slat: h.storeLat != null ? h.storeLat : null,
+        slng: h.storeLng != null ? h.storeLng : null,
+        city: city, town: town, chome: chome,
+        dropLabel: drop ? drop.label : (city + town + chome),
+        returnMin: drop ? drop.returnMin : null,
+        price: h.price != null ? h.price : null,
+        offeredMin: h.minutes != null ? h.minutes : null,
+        km: h.km != null ? h.km : null,
+        additional: !!h.additional,
+        multiplier: h.multiplier || 1,
+        effHourly: eff,
+        decision: h.decision || '',
+        status: statusOf(h)
+      };
+    });
+    return { status: 'ok', cases: cases, serverTime: new Date().toISOString() };
+  },
+
+  /**
    * 受諾/見送りラベルを付ける（2026-12-19）。
    * キャプチャ30秒後のダイアログ回答を履歴の decision に保存する。
+   * 2026-12-27 ハブ案件リスト用に 済み/キャンセル/テスト を追加。
+   * 「未設定」は空文字として保存する（既存の集計を汚さない）。
+   * 履歴に無い古いidはシートだけ更新し、見つからなければ notfound
+   * （ショートカットの直近記録フォールバックは従来通り働く）。
    */
   api_setDecision: function (id, decision) {
     if (!id) return { status: 'error', message: 'idがありません' };
-    var d = ['受けた', '蹴った', 'レーダー負け'].indexOf(decision) >= 0 ? decision : '';
+    var allowed = ['受けた', '蹴った', 'レーダー負け', '済み', 'キャンセル', 'テスト'];
+    var d = allowed.indexOf(decision) >= 0 ? decision : '';
     var lock = LockService.getScriptLock();
     var got = false;
     try { lock.waitLock(10000); got = true; } catch (lockErr) {}
@@ -1893,21 +1968,24 @@
       for (var i = 0; i < history.length; i++) {
         if (history[i].id === id || history[i].imageId === id) { hit = history[i]; break; }
       }
-      if (!hit) return { status: 'notfound' };
-      hit.decision = d;
-      hit.decisionAt = new Date().toISOString();
-      this.writeJson(this.HISTORY_FILE, history);
+      if (hit) {
+        hit.decision = d;
+        hit.decisionAt = new Date().toISOString();
+        this.writeJson(this.HISTORY_FILE, history);
+      }
       // 履歴は直近20件のみなので、シート30列目「受諾判定」にも書いて残す
+      var sheet = 'none';
       try {
         var sh = this.getSheet_(false);
         if (sh) {
           if (sh.getMaxColumns() < 30) sh.insertColumnsAfter(sh.getMaxColumns(), 30 - sh.getMaxColumns());
           if (!sh.getRange(1, 30).getValue()) sh.getRange(1, 30).setValue('受諾判定');
         }
-        this.setSheetCell_(hit.id || id, 30, d);
+        sheet = this.setSheetCell_((hit && hit.id) || id, 30, d);
       } catch (sheetErr) {}
+      if (!hit && sheet !== 'ok') return { status: 'notfound' };
       CacheService.getScriptCache().remove('data');
-      return { status: 'ok', decision: d };
+      return { status: 'ok', decision: d, sheet: sheet };
     } finally {
       if (got) { try { lock.releaseLock(); } catch (releaseErr) {} }
     }
