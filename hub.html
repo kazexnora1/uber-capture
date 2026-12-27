@@ -457,6 +457,14 @@ button:disabled{opacity:.35;}
 .group-divider::before,.group-divider::after{content:"";flex:1;border-top:1px solid var(--border);}
 .group-divider span{padding:0 var(--s2);white-space:nowrap;}
 .chip{min-width:0;padding:0 var(--s1);white-space:nowrap;overflow:hidden;}
+/* ===== v25 住所入力欄のそばにコピー =====
+   番地入力（丁目/番地セグメント）の右隣に固定幅のコピーボタンを置く。
+   縦スロットは変えない（ed-mode高さ56のまま）のでテンキーは動かない。
+   番地が未入力・末尾ハイフンの間は無効（メインのコピーと同じ判定）。 */
+.ed-mode #ed-copy{flex:none;width:88px;height:var(--s12);padding:0 var(--s2);
+  border:none;border-radius:var(--r-s);background:var(--primary);
+  color:var(--primary-foreground);font-size:15px;font-weight:600;white-space:nowrap;}
+.ed-mode #ed-copy:disabled{opacity:.4;}
 </style></head><body>
 <div class="app">
   <div class="topbar">
@@ -518,6 +526,7 @@ button:disabled{opacity:.35;}
       <div class="ed-mode">
         <button type="button" id="ed-mode-chome">丁目</button>
         <button type="button" id="ed-mode-banchi">番地</button>
+        <button type="button" id="ed-copy" aria-label="この住所をコピー">コピー</button>
       </div>
       <div class="keypad" id="ed-keypad"></div>
     </div>
@@ -1256,8 +1265,9 @@ var elEditor=document.getElementById('editor'),elEdTitle=document.getElementById
  elEdDrop=document.getElementById('ed-drop'),elEdPickup=document.getElementById('ed-pickup'),
  elEdCities=document.getElementById('ed-cities'),elEdTowns=document.getElementById('ed-towns'),
  elEdStore=document.getElementById('ed-store-input'),
- btnModeChome=document.getElementById('ed-mode-chome'),btnModeBanchi=document.getElementById('ed-mode-banchi');
-var edTarget=null,edMode='banchi';
+ btnModeChome=document.getElementById('ed-mode-chome'),btnModeBanchi=document.getElementById('ed-mode-banchi'),
+ btnEdCopy=document.getElementById('ed-copy');
+var edTarget=null,edMode='banchi',edCopyFeedback=false,edCopyTimer=null;
 function openEditor(kind,idx){
   edTarget={kind:kind,idx:idx};edMode='banchi';
   elEditor.className='editor open';
@@ -1301,6 +1311,10 @@ function renderEditor(){
   });
   btnModeChome.textContent='丁目：'+d.chome;btnModeChome.className=edMode==='chome'?'on':'';
   btnModeBanchi.textContent='番地：'+(d.banchi||'—');btnModeBanchi.className=edMode==='banchi'?'on':'';
+  /* 住所コピーは番地まで入ってから有効（メインのコピーと同じ判定）。
+     「コピー済み」表示中は再描画で上書きしない（タイマーで通常表示へ戻る）。 */
+  btnEdCopy.disabled=!(d.banchi&&!/-$/.test(d.banchi));
+  if(!edCopyFeedback){btnEdCopy.textContent='コピー';btnEdCopy.className='';}
 }
 btnModeChome.addEventListener('click',function(){edMode='chome';renderEditor();});
 btnModeBanchi.addEventListener('click',function(){edMode='banchi';renderEditor();});
@@ -1331,12 +1345,32 @@ KEYS.forEach(function(k){
 document.querySelectorAll('#scenario button').forEach(function(b){
   b.addEventListener('click',function(){startNew(b.dataset.s);render();setStatus();});
 });
-btnCopy.addEventListener('click',function(){
-  var d=activeDrop();if(!d||!d.banchi)return;var addr=dropAddress(d);
-  function done(ok){setStatus(ok?('コピー済み：'+addr):'コピー失敗（長押しで手動コピー）');}
+function copyText(addr,done){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(addr).then(function(){done(true);},function(){done(false);});
   else{var ta=document.createElement('textarea');ta.value=addr;document.body.appendChild(ta);ta.select();
     var ok=false;try{ok=document.execCommand('copy');}catch(e){}document.body.removeChild(ta);done(ok);}
+}
+btnCopy.addEventListener('click',function(){
+  var d=activeDrop();if(!d||!d.banchi)return;var addr=dropAddress(d);
+  copyText(addr,function(ok){setStatus(ok?('コピー済み：'+addr):'コピー失敗（長押しで手動コピー）');});
+});
+/* 住所入力欄（編集シート）のそばのコピー: 編集中のドロップの住所をそのままコピーし、
+   ボタン自体に結果を表示する（シートの裏のステータス行は見えないため）。 */
+btnEdCopy.addEventListener('click',function(){
+  if(!edTarget||edTarget.kind!=='D')return;
+  var d=state.drops[edTarget.idx];
+  if(!d||!d.banchi||/-$/.test(d.banchi))return;
+  var addr=dropAddress(d);
+  copyText(addr,function(ok){
+    edCopyFeedback=true;
+    btnEdCopy.textContent=ok?'コピー済み':'コピー失敗';
+    btnEdCopy.className=ok?'copied':'';
+    setStatus(ok?('コピー済み：'+addr):'コピー失敗（長押しで手動コピー）');
+    if(edCopyTimer)clearTimeout(edCopyTimer);
+    edCopyTimer=setTimeout(function(){
+      edCopyFeedback=false;btnEdCopy.textContent='コピー';btnEdCopy.className='';
+    },1600);
+  });
 });
 /* 追い追加: 現在の配達にピック＋ドロップを距離順で組み込む。
    例 ppddでP1完了後に来たらP3/D3になり、未完了分を最近傍法
