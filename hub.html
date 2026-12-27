@@ -1285,7 +1285,7 @@ function render(){
   renderUndo();
   tick();
 }
-function tick(){
+function tick(){updateSilentInterval();
   if(!hasActiveUndone()){
     if(completedCount()>0){
       var last=0;
@@ -1651,6 +1651,8 @@ document.getElementById('btn-reset').addEventListener('click',function(){
    リアルタイム時給=(ブロック内受諾/済みの提示価格合計 + 有効クエストの¥/件×ブロック件数)÷ブロック経過時間。
    件/h=ブロック件数÷経過時間（副表示=直近60分の受諾/済み件数）。
    鳴り圧=直近60分のキャプチャ間隔中央値から期待待ちを推定（強≤3分/通常4-8/弱≥9）、副表示=60分件数と最終鳴りからの分。
+   無音窓（3件持ちピック向かい=絶対鳴らない／2件持ち／受諾後12分以降）は除外: 除外中は「-- 除外中」と理由を表示し、
+   除外区間は間隔・最終鳴り経過から差し引く（区間はlocalStorageに記録、直近2時間分）。
    履歴は直近20件のため、それを超える長いブロックでは下限推定。確定はリザルト優先。 */
 function blockCases(){
   var acc=state.cases.filter(function(c){
@@ -1662,6 +1664,33 @@ function blockCases(){
     if(out[out.length-1].at-acc[i].at>90*60000)break;
     out.push(acc[i]);}
   return out;
+}
+/* 無音窓判定: 3件持ちでピック未完了あり=容量満杯で絶対鳴らない。2件持ち・受諾後12分以降もほぼ鳴らないので除外。 */
+function silentReason(){
+  var active=state.drops.filter(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;}).length;
+  if(!active)return null;
+  var pickupPending=state.pickups.some(function(x){return !x.doneAt&&!x.cancelledAt&&!x.scrolledOutAt;});
+  if(active>=3&&pickupPending)return '3件持ち';
+  if(active===2)return '2件持ち';
+  var acc=state.currentAcceptedAt||state.acceptedAt;
+  if(acc&&nowMs()-acc>=12*60000)return '受諾12分超';
+  return null;
+}
+function updateSilentInterval(){
+  var now=nowMs(),reason=silentReason();
+  if(!state.silentIntervals)state.silentIntervals=[];
+  var open=state.silentIntervals[state.silentIntervals.length-1];
+  if(reason&&!(open&&!open.end)){state.silentIntervals.push({start:now,end:null,reason:reason});save();}
+  else if(!reason&&open&&!open.end){open.end=now;save();}
+  state.silentIntervals=state.silentIntervals.filter(function(iv){return (iv.end||now)>now-2*3600000;});
+  return reason;
+}
+function silentOverlapMs(a,b){
+  var now=nowMs(),sum=0;
+  (state.silentIntervals||[]).forEach(function(iv){
+    var s=Math.max(a,iv.start),e=Math.min(b,iv.end||now);
+    if(e>s)sum+=e-s;});
+  return sum;
 }
 function renderMetrics(){
   var eh=document.getElementById('m-hourly');if(!eh)return;
@@ -1688,17 +1717,21 @@ function renderMetrics(){
     .map(function(c){return c.at;}).sort(function(a,b){return a-b;});
   var last60=rings.filter(function(t){return now-t<=3600000;});
   var gaps=[];
-  for(var i=1;i<rings.length;i++)if(now-rings[i]<=3600000)gaps.push((rings[i]-rings[i-1])/60000);
+  for(var i=1;i<rings.length;i++)if(now-rings[i]<=3600000)
+    gaps.push(Math.max(0,(rings[i]-rings[i-1]-silentOverlapMs(rings[i-1],rings[i]))/60000));
   gaps.sort(function(a,b){return a-b;});
   var med=gaps.length?gaps[Math.floor(gaps.length/2)]:null;
-  var since=rings.length?Math.round((now-rings[rings.length-1])/60000):null;
+  var since=rings.length?Math.round(Math.max(0,now-rings[rings.length-1]-silentOverlapMs(rings[rings.length-1],now))/60000):null;
   var cls='--';
   if(since!=null&&since>=9)cls='弱';
   else if(med!=null)cls=med<=3?'強':(med<=8?'通常':'弱');
   else if(last60.length)cls='通常';
-  eg.textContent=cls+(med!=null?' '+med.toFixed(0)+'分':'');
-  document.getElementById('m-ring-sub').textContent=
-    '60分'+last60.length+'件'+(since!=null?'・最終'+since+'分前':'');
+  var sReason=updateSilentInterval();
+  if(sReason){eg.textContent='-- 除外中';
+    document.getElementById('m-ring-sub').textContent=sReason+'・鳴らない前提';}
+  else{eg.textContent=cls+(med!=null?' '+med.toFixed(0)+'分':'');
+    document.getElementById('m-ring-sub').textContent=
+      '60分'+last60.length+'件'+(since!=null?'・最終'+since+'分前':'');}
 }
 
 /* クエスト進捗（api_questState、30秒更新） */
