@@ -457,6 +457,10 @@ button:disabled{opacity:.35;}
 .group-divider::before,.group-divider::after{content:"";flex:1;border-top:1px solid var(--border);}
 .group-divider span{padding:0 var(--s2);white-space:nowrap;}
 .chip{min-width:0;padding:0 var(--s1);white-space:nowrap;overflow:hidden;}
+/* ===== v26 番地の後にもう一つ数字（号） =====
+   丁目/番地/号の3セグメント＋コピー。ed-modeの高さは不変なので
+   テンキーは動かない。号は任意で、入っている時だけ住所に「-号」を付ける。 */
+.ed-mode button{white-space:nowrap;overflow:hidden;}
 /* ===== v25 住所入力欄のそばにコピー =====
    番地入力（丁目/番地セグメント）の右隣に固定幅のコピーボタンを置く。
    縦スロットは変えない（ed-mode高さ56のまま）のでテンキーは動かない。
@@ -526,6 +530,7 @@ button:disabled{opacity:.35;}
       <div class="ed-mode">
         <button type="button" id="ed-mode-chome">丁目</button>
         <button type="button" id="ed-mode-banchi">番地</button>
+        <button type="button" id="ed-mode-go">号</button>
         <button type="button" id="ed-copy" aria-label="この住所をコピー">コピー</button>
       </div>
       <div class="keypad" id="ed-keypad"></div>
@@ -622,7 +627,7 @@ function startNew(scen){
     sessionCompleted:prevSession&&prevSession.sessionCompleted?prevSession.sessionCompleted:0,
     lastUndo:null,
     pickups:MOCK_MODE?MOCK.pickups.slice(0,np).map(function(p,i){return{store:p.store,lat:p.lat,lng:p.lng,doneAt:null,groupId:'g1',groupSeq:1,displayNo:i+1};}):[],
-    drops:MOCK_MODE?MOCK.drops.slice(0,nd).map(function(d,i){return{city:d.city,town:d.town,chome:d.chome,returnMin:d.returnMin,lat:d.lat,lng:d.lng,banchi:'',doneAt:null,groupId:'g1',groupSeq:1,displayNo:i+1};}):[],
+    drops:MOCK_MODE?MOCK.drops.slice(0,nd).map(function(d,i){return{city:d.city,town:d.town,chome:d.chome,returnMin:d.returnMin,lat:d.lat,lng:d.lng,banchi:'',go:'',doneAt:null,groupId:'g1',groupSeq:1,displayNo:i+1};}):[],
     sequence:MOCK_MODE?sequenceFromScenario(scen):[],cases:MOCK_MODE?seedCases(t):[]};
   save();
 }
@@ -644,7 +649,7 @@ if(!state.currentAcceptedAt)state.currentAcceptedAt=state.acceptedAt;
 if(state.lastUndo===undefined)state.lastUndo=null;
 /* v24移行: 番号表示用メタ（グループ・表示番号）を補完する */
 state.pickups.forEach(function(p,i){if(!p.groupId)p.groupId='g1';if(!p.groupSeq)p.groupSeq=1;if(!p.displayNo)p.displayNo=i+1;});
-state.drops.forEach(function(d,i){if(!d.groupId)d.groupId='g1';if(!d.groupSeq)d.groupSeq=1;if(!d.displayNo)d.displayNo=i+1;});
+state.drops.forEach(function(d,i){if(!d.groupId)d.groupId='g1';if(!d.groupSeq)d.groupSeq=1;if(!d.displayNo)d.displayNo=i+1;if(d.go==null)d.go='';});
 cleanupScrolledOut();save();
 /* 旧状態へ座標を補完（自動順序用） */
 state.pickups.forEach(function(p,i){if(p.lat==null&&MOCK.pickups[i]){p.lat=MOCK.pickups[i].lat;p.lng=MOCK.pickups[i].lng;}});
@@ -761,7 +766,7 @@ function steps(order){
   });
 }
 function currentStep(){var s=steps();for(var i=0;i<s.length;i++)if(!s[i].done)return s[i];return null;}
-function dropAddress(d){return d.city+d.town+d.chome+'丁目'+d.banchi;}
+function dropAddress(d){return d.city+d.town+d.chome+'丁目'+d.banchi+(d.go?'-'+d.go:'');}
 function activeDrop(){return state.drops[state.activeDrop];}
 function hasActiveUndone(){return steps().some(function(x){return !x.done;});}
 function allDone(){return !hasActiveUndone()&&(state.sessionCompleted>0||steps().length>0);}
@@ -978,7 +983,7 @@ function renderRows(){
       var m2=document.createElement('div');m2.className='main';
       var td=document.createElement('span');td.className='tag-d';td.textContent=displayLabel(s.id)+' ';m2.appendChild(td);m2.appendChild(document.createTextNode(d.city+d.town+d.chome+'丁目'));
       var b=document.createElement('span');
-      if(d.banchi){b.className='banchi';b.textContent=d.banchi;}else{b.className='placeholder';b.textContent='番地';}
+      if(d.banchi){b.className='banchi';b.textContent=d.banchi+(d.go?'-'+d.go:'');}else{b.className='placeholder';b.textContent='番地';}
       m2.appendChild(b);
       var sub2=document.createElement('div');sub2.className='sub';
       sub2.textContent=d.doneAt?('ドロップ完了 '+fmtTime(d.doneAt)):
@@ -1266,6 +1271,7 @@ var elEditor=document.getElementById('editor'),elEdTitle=document.getElementById
  elEdCities=document.getElementById('ed-cities'),elEdTowns=document.getElementById('ed-towns'),
  elEdStore=document.getElementById('ed-store-input'),
  btnModeChome=document.getElementById('ed-mode-chome'),btnModeBanchi=document.getElementById('ed-mode-banchi'),
+ btnModeGo=document.getElementById('ed-mode-go'),
  btnEdCopy=document.getElementById('ed-copy');
 var edTarget=null,edMode='banchi',edCopyFeedback=false,edCopyTimer=null;
 function openEditor(kind,idx){
@@ -1311,6 +1317,7 @@ function renderEditor(){
   });
   btnModeChome.textContent='丁目：'+d.chome;btnModeChome.className=edMode==='chome'?'on':'';
   btnModeBanchi.textContent='番地：'+(d.banchi||'—');btnModeBanchi.className=edMode==='banchi'?'on':'';
+  btnModeGo.textContent='号：'+(d.go||'—');btnModeGo.className=edMode==='go'?'on':'';
   /* 住所コピーは番地まで入ってから有効（メインのコピーと同じ判定）。
      「コピー済み」表示中は再描画で上書きしない（タイマーで通常表示へ戻る）。 */
   btnEdCopy.disabled=!(d.banchi&&!/-$/.test(d.banchi));
@@ -1318,6 +1325,7 @@ function renderEditor(){
 }
 btnModeChome.addEventListener('click',function(){edMode='chome';renderEditor();});
 btnModeBanchi.addEventListener('click',function(){edMode='banchi';renderEditor();});
+btnModeGo.addEventListener('click',function(){edMode='go';renderEditor();});
 var KEYS=['7','8','9','⌫','4','5','6','-','1','2','3','C','0','','','確定'];
 var elKeypad=document.getElementById('ed-keypad');
 KEYS.forEach(function(k){
@@ -1330,6 +1338,11 @@ KEYS.forEach(function(k){
     if(edMode==='chome'){
       if(k==='⌫'||k==='C')d.chome='';
       else if(k!=='-'&&(d.chome+k).length<=2)d.chome=(d.chome==='0'?'':d.chome)+k;
+    }else if(edMode==='go'){
+      if(d.go==null)d.go='';
+      if(k==='⌫')d.go=d.go.slice(0,-1);
+      else if(k==='C')d.go='';
+      else if(k!=='-'&&d.go.length<6)d.go+=k;
     }else{
       if(k==='⌫')d.banchi=d.banchi.slice(0,-1);
       else if(k==='C')d.banchi='';
@@ -1397,7 +1410,7 @@ btnAdd.addEventListener('click',function(){
   state.pickups.push({store:src.store,lat:src.slat,lng:src.slng,doneAt:null,
     caseId:c.id,groupId:gid,groupSeq:gseq,displayNo:no,origin:'additional'});
   state.drops.push({city:src.city,town:src.town,chome:src.chome,returnMin:src.returnMin,
-    lat:src.lat,lng:src.lng,banchi:'',doneAt:null,
+    lat:src.lat,lng:src.lng,banchi:'',go:'',doneAt:null,
     caseId:c.id,groupId:gid,groupSeq:gseq,displayNo:no,origin:'additional'});
   c.linkedIds=['P'+pi,'D'+di];
   state.sequence.push('P'+pi,'D'+di);
@@ -1480,7 +1493,7 @@ function appendCaseRows(c){
   var gid='g-'+nowMs()+'-'+pi;
   state.pickups.push({store:c.store,lat:c.slat,lng:c.slng,doneAt:null,caseId:c.id,
     groupId:gid,groupSeq:gseq,displayNo:1,origin:'next'});
-  state.drops.push({city:c.city,town:c.town,chome:c.chome,returnMin:c.returnMin,lat:c.lat,lng:c.lng,banchi:'',doneAt:null,caseId:c.id,
+  state.drops.push({city:c.city,town:c.town,chome:c.chome,returnMin:c.returnMin,lat:c.lat,lng:c.lng,banchi:'',go:'',doneAt:null,caseId:c.id,
     groupId:gid,groupSeq:gseq,displayNo:1,origin:'next'});
   state.sequence.push('P'+pi,'D'+di);
   c.linkedIds=['P'+pi,'D'+di];
