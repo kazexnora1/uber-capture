@@ -14,6 +14,7 @@
   PLACES_FILE: 'places.json',
   DROPGEO_FILE: 'dropgeo.json',
   QUESTS_FILE: 'quests.json',
+  ONLINE_FILE: 'online.json',
 
   /* JR中央線（東京〜立川）。駅の座標をつないだ線から、南北それぞれ halfKm 以内を「圏内」とする。
      座標は目安。地図（map.html）の駅ドットと実際の線路がずれていたら、ここを直す */
@@ -1047,6 +1048,7 @@
       history.unshift(entry);
 
       this.writeJson(this.HISTORY_FILE, history.slice(0, this.HISTORY_MAX));
+      try { this.setOnline_(true, 'capture'); } catch (onlineErr) {}
       CacheService.getScriptCache().remove('data');
       return entry;
     } catch (err) {
@@ -2200,6 +2202,48 @@
         marginalPerDelivery: nextTier && nextTier.remaining ? Math.round(nextTier.amount / nextTier.remaining) : 0 };
     });
     return { status: 'ok', quests: quests, serverTime: new Date().toISOString() };
+  },
+
+
+  /* ---------- オンライン状態（2026-12-28） ----------
+     キャプチャ到着で自動オンライン（appendHistoryから）。手動トグルと
+     20分無音確認はハブ側。区間履歴は時給分母のオフライン除外用。 */
+  setOnline_: function (on, source) {
+    var now = new Date();
+    var data = this.readJson(this.ONLINE_FILE, { online: false, intervals: [] });
+    if (!data.intervals) data.intervals = [];
+    if (data.online === !!on && data.updatedAt) {
+      data.updatedAt = now.toISOString();
+    } else {
+      if (on) data.intervals.push({ start: now.toISOString(), end: null });
+      else {
+        var open = data.intervals[data.intervals.length - 1];
+        if (open && !open.end) open.end = now.toISOString();
+      }
+      data.online = !!on;
+      data.since = now.toISOString();
+      data.updatedAt = now.toISOString();
+      data.source = source || 'manual';
+    }
+    var cutoff = now.getTime() - 48 * 3600000;
+    data.intervals = data.intervals.filter(function (iv) {
+      return (iv.end ? Date.parse(iv.end) : now.getTime()) > cutoff;
+    }).slice(-50);
+    this.writeJson(this.ONLINE_FILE, data);
+    return data;
+  },
+
+  api_setOnline: function (on, source) {
+    var data = this.setOnline_(!!on, source);
+    return { status: 'ok', online: data.online, since: data.since || null,
+             updatedAt: data.updatedAt || null, intervals: data.intervals };
+  },
+
+  api_onlineState: function () {
+    var data = this.readJson(this.ONLINE_FILE, { online: false, intervals: [] });
+    return { status: 'ok', online: !!data.online, since: data.since || null,
+             updatedAt: data.updatedAt || null, source: data.source || null,
+             intervals: data.intervals || [], serverTime: new Date().toISOString() };
   },
 
   api_saveActual: function (id, min, sec, km) {

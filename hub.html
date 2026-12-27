@@ -498,6 +498,16 @@ button:disabled{opacity:.35;}
 .quest-link{height:56px;flex:none;width:100%;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--primary);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 16px;}
 .quest-link .qs{color:var(--muted-foreground);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .qform{overflow-y:auto;}
+/* online state (2026-12-28): capture=auto online, 20min silence=confirm once */
+.quest-online-row{display:grid;grid-template-columns:1fr 132px;gap:8px;flex:none;}
+.online-toggle{height:56px;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--muted-foreground);font-size:15px;font-weight:800;white-space:nowrap;}
+.online-toggle.on{color:#137333;border-color:#137333;}
+.online-prompt{position:fixed;left:16px;right:16px;bottom:24px;z-index:60;background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.25);display:none;}
+.online-prompt.open{display:block;}
+.online-prompt .msg{font-size:17px;font-weight:700;margin-bottom:12px;}
+.online-prompt .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.online-prompt button{min-height:56px;border:none;border-radius:var(--r-s);font-size:16px;font-weight:700;background:var(--border);color:inherit;}
+.online-prompt button.yes{background:var(--primary);color:var(--primary-foreground);}
 </style></head><body>
 <div class="app">
   <div class="topbar">
@@ -510,7 +520,10 @@ button:disabled{opacity:.35;}
     <div class="metric"><div class="label">配達件数/h</div><div class="value" id="m-rate">--</div><div class="sub" id="m-rate-sub">直近60分 --</div></div>
     <div class="metric"><div class="label">鳴り圧</div><div class="value" id="m-ring">--</div><div class="sub" id="m-ring-sub">直近60分 --</div></div>
   </div>
-  <button type="button" class="quest-link" id="btn-quest"><span>クエスト ›</span><span class="qs" id="quest-summary">未取り込み</span></button>
+  <div class="quest-online-row">
+    <button type="button" class="quest-link" id="btn-quest"><span>クエスト ›</span><span class="qs" id="quest-summary">未取り込み</span></button>
+    <button type="button" class="online-toggle" id="btn-online" aria-pressed="false">オフライン</button>
+  </div>
   <div class="scenario" id="scenario" style="display:none"><span>試作</span>
     <button type="button" data-s="pd">pd</button>
     <button type="button" data-s="pdd">pdd</button>
@@ -531,6 +544,11 @@ button:disabled{opacity:.35;}
     <button type="button" id="btn-cancel">キャンセル</button>
   </div>
   <div id="status" aria-live="polite"></div>
+</div>
+<div class="online-prompt" id="online-prompt" role="alertdialog" aria-label="オフライン確認">
+  <div class="msg">20分鳴ってないよ。オフライン？</div>
+  <div class="btns"><button type="button" class="yes" id="online-prompt-yes">はい</button>
+  <button type="button" id="online-prompt-no">オンライン中</button></div>
 </div>
 <div class="undo-bar" id="undo-bar" role="status">
   <div class="undo-msg" id="undo-msg"></div>
@@ -800,6 +818,11 @@ function fetchCases(){
         added.push(c);
       });
     state.seenCaseIds=state.cases.map(function(c){return c.id;});
+    /* キャプチャ到着=自動オンライン: 新規案件、またはオフライン化より新しい案件 */
+    var newest=state.cases.reduce(function(m,c){return Math.max(m,c.at||0);},0);
+    var hasNew=state.cases.some(function(c){return !local[c.id]&&c.at&&now-c.at<30*60000;});
+    if(hasNew||(newest&&!onlineState().online&&newest>(onlineState().since||0)))
+      setOnline(true,'capture');
     added.forEach(function(c){appendCaseRows(c);if(c.effHourly!=null)state.effHourly=c.effHourly;});
     save();renderCases();renderMetrics();if(added.length)render();
     setStatus('案件リスト更新 '+fmtTime(nowMs())+(queue.length?'（未送信'+queue.length+'件）':'')
@@ -1692,13 +1715,78 @@ function silentOverlapMs(a,b){
     if(e>s)sum+=e-s;});
   return sum;
 }
+
+/* オンライン状態（2026-12-28）: キャプチャ到着で自動オンライン。
+   オンライン中に20分無音（無音窓を除く）なら一度だけ「オフライン？」確認。
+   確認は最終鳴り時刻ごとに1回まで（次のキャプチャでリセット）。 */
+function onlineState(){
+  if(!state.online)state.online={online:false,since:null,updatedAt:0,intervals:[],promptedFor:null};
+  return state.online;
+}
+function setOnline(on,source,skipApi){
+  var o=onlineState(),now=nowMs();
+  if(o.online===on){o.updatedAt=now;save();renderOnline();return;}
+  if(on){o.intervals.push({start:now,end:null});}
+  else{var open=o.intervals[o.intervals.length-1];if(open&&!open.end)open.end=now;}
+  o.online=on;o.since=now;o.updatedAt=now;
+  o.intervals=o.intervals.filter(function(iv){return (iv.end||now)>now-48*3600000;}).slice(-50);
+  save();renderOnline();renderMetrics();
+  if(!skipApi&&!MOCK_MODE)callApi('setOnline',[on,source||'manual']).catch(function(){});
+}
+function renderOnline(){
+  var b=document.getElementById('btn-online');if(!b)return;
+  var o=onlineState();
+  b.textContent=o.online?'● オンライン':'オフライン';
+  b.className='online-toggle'+(o.online?' on':'');
+  b.setAttribute('aria-pressed',o.online?'true':'false');
+}
+function offlineOverlapMs(a,b){
+  var now=nowMs(),o=onlineState(),sum=0;
+  /* オフライン区間 = オンライン区間の隙間（記録開始以降） */
+  var ivs=(o.intervals||[]).slice().sort(function(x,y){return x.start-y.start;});
+  for(var i=0;i<ivs.length;i++){
+    var gapStart=ivs[i].end;
+    if(gapStart==null)continue;
+    var gapEnd=(i+1<ivs.length)?ivs[i+1].start:now;
+    var s2=Math.max(a,gapStart),e2=Math.min(b,gapEnd);
+    if(e2>s2)sum+=e2-s2;
+  }
+  return sum;
+}
+function fetchOnline(){
+  if(MOCK_MODE)return;
+  callApi('onlineState',[]).then(function(res){
+    if(!res||res.status!=='ok')return;
+    var o=onlineState(),srvAt=res.updatedAt?Date.parse(res.updatedAt):0;
+    if(srvAt>=(o.updatedAt||0)){
+      o.online=!!res.online;o.since=res.since?Date.parse(res.since):o.since;o.updatedAt=srvAt;
+      if(res.intervals&&res.intervals.length)o.intervals=res.intervals.map(function(iv){
+        return {start:Date.parse(iv.start),end:iv.end?Date.parse(iv.end):null};});
+      save();renderOnline();renderMetrics();
+    }
+  }).catch(function(){});
+}
+function checkOfflinePrompt(){
+  var o=onlineState();if(!o.online)return;
+  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test';})
+    .map(function(c){return c.at;}).sort(function(a,b){return a-b;});
+  if(!rings.length)return;
+  var last=rings[rings.length-1],now=nowMs();
+  if(o.promptedFor===last)return;
+  if(silentReason())return;
+  var eff=now-last-silentOverlapMs(last,now);
+  if(eff>=20*60000){
+    o.promptedFor=last;save();
+    document.getElementById('online-prompt').className='online-prompt open';
+  }
+}
 function renderMetrics(){
   var eh=document.getElementById('m-hourly');if(!eh)return;
   var now=nowMs(),block=blockCases();
   var er=document.getElementById('m-rate'),eg=document.getElementById('m-ring');
   if(block.length){
     var start=Math.min.apply(null,block.map(function(c){return c.at;}));
-    var hours=Math.max(0.25,(now-start)/3600000);
+    var hours=Math.max(0.25,(now-start-offlineOverlapMs(start,now))/3600000);
     var base=block.reduce(function(a,c){return a+(c.price||0);},0);
     var qv=0;
     (typeof questData!=='undefined'?questData:[]).forEach(function(q){
@@ -1727,7 +1815,9 @@ function renderMetrics(){
   else if(med!=null)cls=med<=3?'強':(med<=8?'通常':'弱');
   else if(last60.length)cls='通常';
   var sReason=updateSilentInterval();
-  if(sReason){eg.textContent='-- 除外中';
+  if(!onlineState().online){eg.textContent='-- 除外中';
+    document.getElementById('m-ring-sub').textContent='オフライン・除外中';}
+  else if(sReason){eg.textContent='-- 除外中';
     document.getElementById('m-ring-sub').textContent=sReason+'・鳴らない前提';}
   else{eg.textContent=cls+(med!=null?' '+med.toFixed(0)+'分':'');
     document.getElementById('m-ring-sub').textContent=
@@ -1853,6 +1943,16 @@ document.getElementById('q-save').addEventListener('click',function(){
   }).catch(function(){setStatus('クエスト保存失敗（オフライン？）');});
 });
 
-render();flushQueue();fetchCases();fetchQuests();setInterval(tick,250);setInterval(function(){renderPace();renderMetrics();},30000);
-setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();}},30000);
+document.getElementById('btn-online').addEventListener('click',function(){
+  setOnline(!onlineState().online,'manual');});
+document.getElementById('online-prompt-yes').addEventListener('click',function(){
+  document.getElementById('online-prompt').className='online-prompt';
+  setOnline(false,'prompt');});
+document.getElementById('online-prompt-no').addEventListener('click',function(){
+  document.getElementById('online-prompt').className='online-prompt';});
+if(params.get('online')==='1')setOnline(true,'url');
+else if(params.get('online')==='0')setOnline(false,'url');
+renderOnline();
+render();flushQueue();fetchCases();fetchQuests();fetchOnline();setInterval(tick,250);setInterval(function(){renderPace();renderMetrics();checkOfflinePrompt();},30000);
+setInterval(function(){if(document.visibilityState==='visible'){flushQueue();fetchCases();fetchQuests();fetchOnline();}},30000);
 </script></body></html>
