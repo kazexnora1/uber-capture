@@ -2193,17 +2193,24 @@
         return (startMs == null || ms >= startMs) && (endMs == null || ms <= endMs);
       }).length;
       var progress;
-      if (q.capturedProgress != null) {
-        // 取り込み時点の累計＋その後の完了分のみ（未完了の配達は反映されない）
+      // 有効条件は受諾時刻（本人確認 2026-12-28）: クエスト開始時刻を
+      // 過ぎて受諾したものが有効。開始前の受諾は、開始後に完了しても数えない。
+      // reqAt（依頼受信時刻）を受諾時刻の近似として使う。
+      if (q.capturedProgress != null && !(q.capturedProgress === 0 && startMs != null
+          && (enteredMs == null || enteredMs <= startMs))) {
+        // 取り込み時点の累計（画面は完了ベース）＋取り込み後に受諾した分
         var sinceCapture = history.filter(function (h) {
-          if ((h.decision || '') !== '済み' && !h.doneAt) return false;
+          if (['受けた', '済み'].indexOf(h.decision || '') < 0 && !h.doneAt) return false;
           var d = self.parseStampSec_(h.reqAt || '') || self.parseStamp(h.ts || '');
           if (!d) return false;
           var ms = d.getTime();
-          return (enteredMs == null || ms > enteredMs) && (endMs == null || ms <= endMs);
+          return (enteredMs == null || ms > enteredMs)
+            && (startMs == null || ms >= startMs) && (endMs == null || ms <= endMs);
         }).length;
         progress = q.capturedProgress + sinceCapture;
       } else {
+        // 開始前取り込み（capturedProgress=0）・手入力: 窓内受諾分がそのまま進捗。
+        // 開始時刻になれば自動で有効化される（active判定も時刻ベース）。
         progress = (q.baseCount || 0) + inWindow;
       }
       var totalCount = q.tiers.reduce(function (a, t) { return a + t.count; }, 0);
@@ -2217,6 +2224,8 @@
         tiers: q.tiers, baseCount: q.baseCount || 0, capturedProgress: q.capturedProgress,
         source: q.source, enteredAt: q.enteredAt,
         active: (startMs == null || now >= startMs) && (endMs == null || now <= endMs),
+        notStarted: startMs != null && now < startMs,
+        startsInMin: startMs != null && now < startMs ? Math.ceil((startMs - now) / 60000) : 0,
         progress: progress, totalCount: totalCount, totalAmount: totalAmount,
         earned: earned, nextTier: nextTier,
         valuePerDelivery: totalCount ? Math.round(totalAmount / totalCount) : 0,

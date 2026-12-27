@@ -590,7 +590,7 @@ button:disabled{opacity:.35;}
       <input id="q-id" type="hidden" value="">
       <button type="button" class="qsave" id="q-save">保存して反映</button>
       <div id="q-list"></div>
-      <div class="ed-note">進捗は受諾/済み案件からの推定。確定は本人の件数・リザルト優先。クエスト画面キャプチャでも取り込める</div>
+      <div class="ed-note">進捗は開始時刻以降に受諾した案件からの推定（画面表示は完了ベース）。確定は本人の件数・リザルト優先。クエスト画面キャプチャでも取り込める</div>
     </div>
   </div>
 </div>
@@ -1871,7 +1871,10 @@ function renderMetrics(){
     var qv=0;
     (typeof questData!=='undefined'?questData:[]).forEach(function(q){
       if(q.end&&Date.parse(q.end)<=now)return;
-      qv+=(q.valuePerDelivery||0)*block.length;});
+      // 有効は開始後受諾分のみ（開始前の受諾・開始前クエストは価値に入れない）
+      var qs2=q.start?Date.parse(q.start):null,qe2=q.end?Date.parse(q.end):null;
+      var inWin=block.filter(function(c){return (qs2==null||c.at>=qs2)&&(qe2==null||c.at<=qe2);}).length;
+      qv+=(q.valuePerDelivery||0)*inWin;});
     eh.textContent='¥'+(Math.round((base+qv)/hours/10)*10).toLocaleString();
     document.getElementById('m-hourly-sub').textContent=
       '済み'+completedCount()+'件・'+block.length+'件/'+hours.toFixed(1)+'h';
@@ -1946,7 +1949,9 @@ function editQuest(id){
 function renderQuests(){renderPace();renderMetrics();
   var qs=document.getElementById('quest-summary');
   if(qs){var act=questData.filter(function(q){return !q.end||Date.parse(q.end)>nowMs();});
-    qs.textContent=act.length?act.map(function(q){return q.label.replace(/クエスト/g,'')+' '+Math.min(q.progress||0,q.totalCount||0)+'/'+q.totalCount;}).join(' ・ '):'未取り込み';}
+    qs.textContent=act.length?act.map(function(q){
+      var pre=(q.start&&Date.parse(q.start)>nowMs())?('開始前'+fmtTime(Date.parse(q.start)).slice(0,5)+' '):'';
+      return pre+q.label.replace(/クエスト/g,'')+' '+Math.min(q.progress||0,q.totalCount||0)+'/'+q.totalCount;}).join(' ・ '):'未取り込み';}
   var body=document.getElementById('quest-body');if(!body)return;
   var now=nowMs();
   var show=questData.filter(function(q){
@@ -1961,8 +1966,10 @@ function renderQuests(){renderPace();renderMetrics();
       +'（限界'+fmtYen(q.marginalPerDelivery)+'/件）'):'<b>全段達成見込み</b>';
     var end=q.end?(' 〜'+fmtDateTime(Date.parse(q.end)))
       :(q.enteredAt?(' （期間不明・'+fmtDateTime(Date.parse(q.enteredAt))+'取り込み）'):'');
+    var preStart=q.start&&Date.parse(q.start)>now;
+    if(preStart)end=' <b>開始前</b>（'+fmtDateTime(Date.parse(q.start))+'開始・開始後に受諾した分が有効）'+end;
     var paceLine='';
-    if(q.nextTier&&q.end){
+    if(q.nextTier&&q.end&&!preStart){
       var remainMs=Date.parse(q.end)-now;
       var reqRate=remainMs>0?q.nextTier.remaining/(remainMs/3600000):Infinity;
       var startMs=q.start?Date.parse(q.start):null;
