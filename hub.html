@@ -1302,8 +1302,18 @@ function suggestOrder(){
 }
 function renderAuto(){}
 
+function resetTopStatsIfIdle(){
+  /* 手持ちなし（完了・キャンセル後／オフラインで待機中）は昨夜の実効時給・
+     タイマーを引きずらない。次案件の受諾で effHourly/deadline は再設定される。 */
+  if(hasActiveUndone())return false;
+  var changed=state.effHourly!=null||state.deadline!=null;
+  state.effHourly=null;state.deadline=null;
+  if(changed)save();
+  return true;
+}
 function render(){
-  elEff.textContent=state.effHourly!=null?'¥'+state.effHourly.toLocaleString():'--';
+  var idle=resetTopStatsIfIdle();
+  elEff.textContent=!idle&&state.effHourly!=null?'¥'+state.effHourly.toLocaleString():'--';
   if(!activeDrop()||activeDrop().cancelledAt||activeDrop().doneAt||activeDrop().scrolledOutAt){
     var nd=state.drops.findIndex(function(x){return !x.cancelledAt&&!x.doneAt&&!x.scrolledOutAt;});
     if(nd>=0)state.activeDrop=nd;
@@ -1325,11 +1335,9 @@ function render(){
 }
 function tick(){updateSilentInterval();
   if(!hasActiveUndone()){
-    if(completedCount()>0){
-      var last=0;
-      state.pickups.concat(state.drops).forEach(function(it){if(it.doneAt&&it.doneAt>last)last=it.doneAt;});
-      elTimer.textContent=last?fmtClock(Math.round((last-(state.currentAcceptedAt||state.acceptedAt))/1000)):'--:--';
-    }else elTimer.textContent='--:--';
+    resetTopStatsIfIdle();
+    elEff.textContent='--';elRet.textContent='--';
+    elTimer.textContent='--:--';
     elTimerBox.className='stat';return;
   }
   var remain=Math.round((state.deadline-nowMs())/1000);
