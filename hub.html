@@ -782,10 +782,12 @@ function flushQueue(){
 }
 /* 案件リスト取得（api_cases）。未送信ステータスがある案件はローカルを優先し、
    メイン画面との連携（linkedIds）は保持する。失敗時は既存表示のまま。 */
-var casesLoading=false;
+var casesLoading=false,casesLoadingAt=0;
 function fetchCases(){
-  if(MOCK_MODE||casesLoading)return;
-  casesLoading=true;
+  if(MOCK_MODE)return;
+  /* 背面で止まった取得が残っていても、8秒過ぎたら新規取得を許す */
+  if(casesLoading&&nowMs()-casesLoadingAt<8000)return;
+  casesLoading=true;casesLoadingAt=nowMs();
   callApi('cases',[20]).then(function(res){
     casesLoading=false;
     if(!res||res.status!=='ok'||!res.cases){setStatus('案件取得失敗（既存表示のまま）');return;}
@@ -845,7 +847,12 @@ function fetchCases(){
   }).catch(function(){casesLoading=false;setStatus('案件取得失敗（オフライン？既存表示のまま）');});
 }
 window.addEventListener('online',flushQueue);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){flushQueue();tick();}});
+/* 復帰時は即取得する。iOSは背面でタイマーを止めるため、30秒ポーリングだけだと
+   開いてから最大30秒（実質もっと）新しい案件が見えない。 */
+function onResume(){flushQueue();tick();fetchCases();fetchQuests();fetchOnline();}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')onResume();});
+window.addEventListener('pageshow',onResume);
+window.addEventListener('focus',onResume);
 if('wakeLock' in navigator)navigator.wakeLock.request('screen').catch(function(){});
 
 /* 表示 */
