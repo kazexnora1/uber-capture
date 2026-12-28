@@ -2073,11 +2073,19 @@
     if (dm) {
       start = new Date(Date.UTC(y, +dm[1] - 1, +dm[2], +dm[3] - 9, +dm[4]));
       end = new Date(Date.UTC(y, dm[5] ? +dm[5] - 1 : +dm[1] - 1, dm[6] ? +dm[6] : +dm[2], +dm[7] - 9, +dm[8]));
-      if (end < start) end = new Date(end.getTime() + 86400000);
-      // 年跨ぎ（12月取り込みで1月終了など）
+      // 年跨ぎ（12/28開始〜1/1終了など）: 終了日付が開始より前なら終了は翌年。
+      // 終了日付が無い時刻のみ範囲は翌日扱い。
+      if (end < start) {
+        if (dm[5]) end = new Date(Date.UTC(y + 1, +dm[5] - 1, +dm[6], +dm[7] - 9, +dm[8]));
+        else end = new Date(end.getTime() + 86400000);
+      }
+      // 取り込み年とクエスト年がずれる場合（1月に12月開始分を再取り込み等）
       if (end.getTime() < now.getTime() - 86400000 * 180) {
-        start = new Date(start.getTime() + 86400000 * 365);
-        end = new Date(end.getTime() + 86400000 * 365);
+        start.setUTCFullYear(start.getUTCFullYear() + 1);
+        end.setUTCFullYear(end.getUTCFullYear() + 1);
+      } else if (start.getTime() > now.getTime() + 86400000 * 180) {
+        start.setUTCFullYear(start.getUTCFullYear() - 1);
+        end.setUTCFullYear(end.getUTCFullYear() - 1);
       }
     } else {
       var tm = tw.match(/(\d{1,2}):(\d{2})\s*[〜～~\-–—]\s*(\d{1,2}):(\d{2})/);
