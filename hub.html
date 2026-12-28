@@ -582,6 +582,7 @@ button:disabled{opacity:.35;}
       <label>料金（円・任意）<input id="m-price" type="number" min="0" inputmode="numeric"></label>
       <label>提示分（任意）<input id="m-min" type="number" min="0" inputmode="numeric" placeholder="例: 21"></label>
       <button type="button" class="qsave" id="m-save">受諾案件として追加</button>
+      <button type="button" class="qsave" id="m-test">テスト用モック案件を追加</button>
       <div class="ed-note">メイン画面の末尾にpd追加。番地はドロップ行タップで住所入力。手動案件はローカルのみ（サーバー・鳴り圧には入らない、クエスト件数には入る）</div>
     </div>
   </div>
@@ -774,7 +775,7 @@ function postEvent(type,extra){
      段階2のイベント受信までローカル保持（GASへ素のJSONを送ると
      キャプチャとして誤処理されるため送らない）。 */
   if(type!=='case_status'||MOCK_MODE)return;
-  if(extra.caseId&&String(extra.caseId).indexOf('manual-')===0)return;
+  if(extra.caseId&&/^(manual-|mocktest-)/.test(String(extra.caseId)))return;
   var ev={type:type,caseId:extra.caseId,to:extra.to,eventAt:new Date(nowMs()).toISOString()};
   queue=queue.filter(function(q){return q.caseId!==ev.caseId;});
   queue.push(ev);saveJSON(LS_QUEUE,queue);flushQueue();
@@ -844,7 +845,7 @@ function fetchCases(){
     /* 手動追加案件はサーバーに無いので保持する（24時間で掃除） */
     var serverIds={};state.cases.forEach(function(c){serverIds[c.id]=true;});
     Object.keys(local).forEach(function(id){var c=local[id];
-      if(c.origin==='manual'&&!serverIds[id]&&nowMs()-c.at<24*3600000)state.cases.push(c);});
+      if((c.origin==='manual'||c.origin==='mocktest')&&!serverIds[id]&&nowMs()-c.at<24*3600000)state.cases.push(c);});
     state.seenCaseIds=state.cases.map(function(c){return c.id;});
     /* キャプチャ到着=自動オンライン: 新規案件、またはオフライン化より新しい案件 */
     var newest=state.cases.reduce(function(m,c){return Math.max(m,c.at||0);},0);
@@ -1579,6 +1580,19 @@ document.getElementById('m-save').addEventListener('click',function(){
   ['m-store','m-drop','m-price','m-min'].forEach(function(id){document.getElementById(id).value='';});
   setStatus('手動追加: '+c.store+' → '+city+town+chome+'（番地はドロップ行タップで入力）');
 });
+document.getElementById('m-test').addEventListener('click',function(){
+  var n=state.cases.filter(function(c){return c.origin==='mocktest';}).length;
+  var store=MOCK.pickups[n%MOCK.pickups.length],drop=MOCK.drops[n%MOCK.drops.length];
+  finalizeScrollOut();
+  var c={id:'mocktest-'+nowMs(),at:nowMs(),store:'テスト・'+store.store,slat:store.lat,slng:store.lng,
+    city:drop.city,town:drop.town,chome:drop.chome,returnMin:drop.returnMin,lat:drop.lat,lng:drop.lng,
+    price:373,offeredMin:21,effHourly:1350,additional:false,multiplier:1,
+    status:'accepted',origin:'mocktest',linkedIds:null};
+  state.cases.unshift(c);state.cancelledAt=null;
+  appendCaseRows(c);state.effHourly=1350;save();render();renderCases();
+  document.getElementById('manual-sheet').className='editor';
+  setStatus('テスト案件を追加: '+c.store+' → '+drop.city+drop.town+drop.chome+'（件数・時給・鳴り圧には入らない）');
+});
 var cancelArmUntil=0;
 btnCancel.addEventListener('click',function(){
   if(!steps().length)return;
@@ -1756,7 +1770,7 @@ function blockCases(){
   /* オフラインで手持ちなし=ブロック終了。翌朝に昨夜の時給を持ち越さない */
   if(o&&!o.online&&!active)return [];
   var acc=state.cases.filter(function(c){
-    return (c.status==='accepted'||c.status==='completed')&&c.at;})
+    return (c.status==='accepted'||c.status==='completed')&&c.at&&c.origin!=='mocktest';})
     .sort(function(a,b){return b.at-a.at;});
   if(!acc.length)return [];
   /* 最終受諾から90分超・手持ちなし=古いブロック */
@@ -1918,7 +1932,7 @@ function fetchOnline(){
 }
 function checkOfflinePrompt(){
   var o=onlineState();if(!o.online)return;
-  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test'&&c.origin!=='manual';})
+  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test'&&c.origin!=='manual'&&c.origin!=='mocktest';})
     .map(function(c){return c.at;}).sort(function(a,b){return a-b;});
   if(!rings.length)return;
   var last=rings[rings.length-1],now=nowMs();
@@ -1952,9 +1966,9 @@ function renderMetrics(){
   }else{eh.textContent='--';er.textContent='--';
     document.getElementById('m-hourly-sub').textContent='ブロック開始待ち';}
   var recent=state.cases.filter(function(c){
-    return (c.status==='accepted'||c.status==='completed')&&c.at&&now-c.at<=3600000;}).length;
+    return (c.status==='accepted'||c.status==='completed')&&c.at&&c.origin!=='mocktest'&&now-c.at<=3600000;}).length;
   document.getElementById('m-rate-sub').textContent='直近60分 '+recent+'件';
-  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test'&&c.origin!=='manual';})
+  var rings=state.cases.filter(function(c){return c.at&&c.status!=='test'&&c.origin!=='manual'&&c.origin!=='mocktest';})
     .map(function(c){return c.at;}).sort(function(a,b){return a-b;});
   var last60=rings.filter(function(t){return now-t<=3600000;});
   var gaps=[];
@@ -1990,7 +2004,7 @@ function paceInfo(){
   var hours=Math.max(0.05,(now-started-offlineOverlapMs(started,now))/3600000);
   var blockRate=block.length?block.length/hours:0;
   var recent=state.cases.filter(function(c){
-    return (c.status==='accepted'||c.status==='completed')&&c.at&&now-c.at<=3600000;}).length;
+    return (c.status==='accepted'||c.status==='completed')&&c.at&&c.origin!=='mocktest'&&now-c.at<=3600000;}).length;
   return {done:done,blockRate:blockRate,recentRate:recent,hours:hours};
 }
 function renderPace(){
