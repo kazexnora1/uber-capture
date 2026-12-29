@@ -6,67 +6,70 @@
    ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
 :root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a;overflow:hidden}
-.wrap{max-width:430px;margin:0 auto;padding:8px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
-#drops{flex:1;min-height:76px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.wrap{max-width:430px;margin:0 auto;padding:4px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
+#drops{flex:1;min-height:190px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .dock{flex:none;border-top:1px solid #dddeda;padding-top:6px}
 .dock .keypad{margin:0 auto 32px;width:78%}
 #picker{margin:0 auto 32px;width:92%}
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
 #picker.show{display:block;animation:pickerIn .18s var(--ease-out)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.top{flex:none;display:flex;justify-content:space-between;align-items:center;padding:2px 2px 6px;font-size:13px;color:#5b6066}
+.top{flex:none;display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 2px;font-size:13px;color:#5b6066}
+#autoBadge{font-size:12px;font-weight:700;color:#8a8f96}
 .top b{color:#16181a;font-size:15px;font-variant-numeric:tabular-nums}
 .seg{flex:none;display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:8px}
 .seg.show{display:flex}
 .seg button{flex:1;height:48px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
 .card{flex:none;background:transparent;border:0;border-bottom:1px solid #e3e3df;border-radius:0;padding:8px 2px;margin-bottom:4px}
-.card.pick{padding:6px 2px}
+.card.pick{padding:0 2px;margin:0;border-bottom:0;height:24px;overflow:hidden}
+#stores{display:flex;align-items:center;gap:14px;height:24px;white-space:nowrap;overflow:hidden}
 .label{font-size:12px;font-weight:700;letter-spacing:.08em;color:#8a8f96;margin-bottom:6px}
-.store{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;line-height:1.25;margin-top:4px}
+.store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
-.sub{font-size:13px;color:#5b6066;margin-top:2px;padding-left:22px}
-.drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:10px;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out),max-height .28s var(--ease-out),margin .28s var(--ease-out);max-height:140px;overflow:hidden}
+.sub{font-size:12px;color:#5b6066}
+.drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:6px;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out),max-height .28s var(--ease-out),margin .28s var(--ease-out);max-height:140px;overflow:hidden}
 .drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
-.dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:10px 12px;min-height:64px;background:#fff}
+.dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:8px 12px;min-height:60px;background:#fff}
 .dmain.dim{border-color:#e3e3df;background:transparent;min-height:52px;padding:8px 12px}
 .daddr{font-size:20px;font-weight:700;word-break:break-all}.daddr span{color:#b9bdc2;font-weight:400}
 .dmeta{font-size:13px;color:#5b6066;margin-top:2px}
 .handle{width:52px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:0}
 .keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .keypad button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
 .keypad button:active{background:#ececea;transform:scale(.97)}
 .cta{display:flex;gap:8px;margin-top:8px}
-.copy{flex:3;height:72px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700;transition:transform .2s var(--ease-spring)}
+.copy{flex:3;height:64px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700;transition:transform .2s var(--ease-spring)}
 .copy.done{animation:copyPop .2s var(--ease-spring)}
 @keyframes copyPop{from{transform:scale(.98)}to{transform:scale(1)}}
 .copy:active{transform:scale(.97);transition-duration:.09s}
 .navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.note{flex:none;font-size:12px;color:#5b6066;line-height:1.6;padding:2px 4px}
+.note{flex:none;font-size:11px;color:#8a8f96;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .18s var(--ease-out)}
 .chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
 .chips button:active{background:#ececea;transform:scale(.97)}
 .picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
 /* 履歴: コピー済み住所。固定高さ（約2件分）で中だけスクロール、入力欄エリアの高さは不変 */
-#history{flex:none;height:36px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-bottom:1px dashed #e3e3df;margin-bottom:2px}
-.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 4px;min-height:32px;font-size:14px;touch-action:manipulation;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.histrow{flex:none;display:flex;align-items:center;gap:8px;height:30px;border-bottom:1px dashed #e3e3df}
+#history{flex:1;height:30px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 4px;min-height:28px;font-size:14px;touch-action:manipulation;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hitem b{color:#3d434a;font-weight:700}
 .hitem.copied{background:#c9ecd2;color:#043d1c;border-radius:8px}
 .hitem.copied b{color:#043d1c}
-.hempty{font-size:13px;color:#b9bdc2;padding:5px 2px}
+.hempty{font-size:12px;color:#b9bdc2;padding:6px 2px;white-space:nowrap}
 .histlabel{flex:none;font-size:13px;font-weight:700;color:#5b6066;margin:6px 2px 0}
 .histlabel span{font-size:13px;font-weight:400;color:#8a8f96;margin-left:8px}
 /* 住所ブロック: 市/町/丁目-番地をタップで個別編集 */
 .dmain{position:relative;padding-right:56px}
 .dmain.dim .blk{min-height:40px;line-height:40px;font-size:18px;padding:0 10px;border-radius:11px}
-.blk{display:inline-block;min-height:52px;line-height:52px;padding:0 14px;margin:2px 6px 2px 0;border:2px solid transparent;border-radius:14px;background:#c9ecd2;font-size:24px;font-weight:800;color:#043d1c;vertical-align:middle}
+.blk{display:inline-block;min-height:46px;line-height:46px;padding:0 14px;margin:2px 6px 2px 0;border:2px solid transparent;border-radius:14px;background:#c9ecd2;font-size:24px;font-weight:800;color:#043d1c;vertical-align:middle}
 .blk.ph{color:#7a8078;background:transparent;border:2px dashed #b9c2b9}
 .blk.on{border-color:#0e7a3e}
 .flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out)}
 .close{position:absolute;right:10px;top:14px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1}
 .steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:92%}
-.steps button{flex:1;height:44px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
+.steps button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
 .steps button.on{background:#fff;color:#16181a;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .steps button.done{color:#16181a}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
@@ -75,22 +78,13 @@
  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span>実効時給 <b id="topEff">--</b></span><span>戻り <span id="topRet">--</span></span></div>
+<div class="top"><span>実効時給 <b id="topEff">--</b></span><span id="autoBadge">次の案件待ち</span><span>戻り <span id="topRet">--</span></span></div>
 <div class="seg" id="mockSeg"><button onclick="mockMode('single')">モック:シングル</button><button onclick="mockMode('double')">モック:ダブル</button><button onclick="mockAdditional()">モック:追加</button></div>
-<div id="autoBadge" style="flex:none;font-size:14px;font-weight:700;margin:0 2px 4px">次の案件待ち</div>
 
-<div class="card pick">
-<div class="label">ピック</div>
-<div id="stores"><div class="sub" style="padding-left:0">受諾案件はまだないよ</div></div>
-</div>
+<div class="card pick"><div id="stores"><span class="sub">受諾案件はまだないよ</span></div></div>
 
-<div class="histlabel">履歴<span>押すとコピー</span></div>
-<div id="history"></div>
-<div class="card" style="display:flex;flex-direction:column;flex:1;min-height:0;border-bottom:0">
-<div class="label">ドロップ先住所（途中まで入力済み）</div>
+<div class="histrow"><div id="history"></div><span class="note" id="statusNote">案件取得中…</span></div>
 <div id="drops"></div>
-</div>
-<p class="note" id="statusNote">案件取得中…</p>
 <div class="dock">
 <div class="steps" id="steps"></div>
 <div id="picker"></div>
@@ -304,7 +298,7 @@ function blocksHtml(d,isActive){
 function renderHistory(){
  var el=document.getElementById('history');if(!el)return;
  var h=state.history||[];
- if(!h.length){el.innerHTML='<div class="hempty">履歴（コピー済み住所）はここに残るよ</div>';return;}
+ if(!h.length){el.innerHTML='<div class="hempty">履歴（押すとコピー）</div>';return;}
  el.innerHTML=h.map(function(x,i){
   return '<button class="hitem" data-hist="'+i+'">✓ <b>'+esc(x.addr)+'</b>'
    +(x.store?' ・ '+esc(x.store):'')+'</button>';
@@ -340,12 +334,12 @@ function render(){
  state.rows.forEach(function(r){
   if(!r.store||seenStore[r.caseId])return;
   seenStore[r.caseId]=true;
-  storesHtml+='<div class="store"><span class="dot g"></span><span>'+esc(r.store)+'</span></div>'
-   +'<div class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' / '+esc(r.offeredMin)+'分':'')
-   +((r.kind==='d1'||r.kind==='d2')?' ・ ダブル':r.kind==='additional'?' ・ 追加':'')+'</div>';
+  storesHtml+='<span class="store"><span class="dot g"></span><span>'+esc(r.store)+'</span>'
+   +'<span class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' / '+esc(r.offeredMin)+'分':'')
+   +((r.kind==='d1'||r.kind==='d2')?' ・ ダブル':r.kind==='additional'?' ・ 追加':'')+'</span></span>';
  });
  document.getElementById('stores').innerHTML=
-  storesHtml||'<div class="sub" style="padding-left:0">受諾案件はまだないよ</div>';
+  storesHtml||'<span class="sub">受諾案件はまだないよ</span>';
  renderHistory();
  var el=document.getElementById('drops');el.innerHTML='';
  rows.forEach(function(d,i){
