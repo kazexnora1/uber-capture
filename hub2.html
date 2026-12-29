@@ -5,57 +5,57 @@
    ease-spring = わずかに行き過ぎる曲線。コピー成功の小さな跳ね用（行き過ぎは控えめ）。
    ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
 :root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f4f6f4;color:#16181a}
-.wrap{max-width:430px;margin:0 auto;padding:10px 12px 340px}
-#drops{height:172px;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(430px,100%);background:rgba(244,246,244,.98);border-top:1px solid #dfe5df;z-index:5;padding:8px 12px calc(8px + env(safe-area-inset-bottom)) 12px}
-.dock .keypad{margin:0 auto 64px;width:78%}
-#picker{margin:0 auto 64px;width:92%}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a;overflow:hidden}
+.wrap{max-width:430px;margin:0 auto;padding:8px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
+#drops{flex:1;min-height:76px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.dock{flex:none;border-top:1px solid #dddeda;padding-top:6px}
+.dock .keypad{margin:0 auto 32px;width:78%}
+#picker{margin:0 auto 32px;width:92%}
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
 #picker.show{display:block;animation:pickerIn .18s var(--ease-out)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 10px;font-size:13px;color:#5b6066}
+.top{flex:none;display:flex;justify-content:space-between;align-items:center;padding:2px 2px 6px;font-size:13px;color:#5b6066}
 .top b{color:#16181a;font-size:15px;font-variant-numeric:tabular-nums}
-.seg{display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:12px}
+.seg{flex:none;display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:8px}
 .seg.show{display:flex}
 .seg button{flex:1;height:48px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
-.card{background:#fff;border:1.5px solid #c9d2c9;border-radius:20px;padding:12px;margin-bottom:10px}
-.card.pick{padding:10px 12px;background:transparent;border:0}
+.card{flex:none;background:transparent;border:0;border-bottom:1px solid #e3e3df;border-radius:0;padding:8px 2px;margin-bottom:4px}
+.card.pick{padding:6px 2px}
 .label{font-size:12px;font-weight:700;letter-spacing:.08em;color:#8a8f96;margin-bottom:6px}
 .store{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;line-height:1.25;margin-top:4px}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:13px;color:#5b6066;margin-top:2px;padding-left:22px}
 .drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:10px;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out),max-height .28s var(--ease-out),margin .28s var(--ease-out);max-height:140px;overflow:hidden}
 .drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
-.dmain{flex:1;border:1.5px solid #c9d2c9;border-radius:18px;padding:12px;min-height:76px;background:#fff}
-.dmain.dim{border-color:#dde4dd;background:#fbfcfb;min-height:56px;padding:8px 12px}
+.dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:10px 12px;min-height:64px;background:#fff}
+.dmain.dim{border-color:#e3e3df;background:transparent;min-height:52px;padding:8px 12px}
 .daddr{font-size:20px;font-weight:700;word-break:break-all}.daddr span{color:#b9bdc2;font-weight:400}
 .dmeta{font-size:13px;color:#5b6066;margin-top:2px}
 .handle{width:52px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.keypad button{height:48px;font-size:22px;font-weight:800;border:1.5px solid #c9d2c9;border-radius:14px;background:#fff;color:#16181a}
+.keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .keypad button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
-.keypad button:active{background:#dff0e2;transform:scale(.97)}
+.keypad button:active{background:#ececea;transform:scale(.97)}
 .cta{display:flex;gap:8px;margin-top:8px}
-.copy{flex:3;height:72px;border:0;border-radius:18px;background:#0e7a3e;color:#fff;font-size:20px;font-weight:800;transition:transform .2s var(--ease-spring)}
+.copy{flex:3;height:72px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700;transition:transform .2s var(--ease-spring)}
 .copy.done{animation:copyPop .2s var(--ease-spring)}
 @keyframes copyPop{from{transform:scale(.98)}to{transform:scale(1)}}
 .copy:active{transform:scale(.97);transition-duration:.09s}
-.navi{flex:1;height:64px;border:0;border-radius:18px;background:#e3eae3;font-size:16px;font-weight:800;color:#3d4a3d;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.note{font-size:13px;color:#5b6066;line-height:1.6;padding:2px 4px}
-.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;animation:pickerIn .18s var(--ease-out)}
-.chips button{min-height:52px;padding:0 6px;font-size:19px;font-weight:800;border:1.5px solid #b9c2b9;border-radius:999px;background:#fff;color:#16181a;white-space:nowrap;overflow:hidden}
+.navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.note{flex:none;font-size:12px;color:#5b6066;line-height:1.6;padding:2px 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .18s var(--ease-out)}
+.chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
-.chips button:active{background:#dff0e2;transform:scale(.97)}
-.picklabel{font-size:14px;font-weight:800;color:#5b6066;margin-top:10px}
+.chips button:active{background:#ececea;transform:scale(.97)}
+.picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
 /* 履歴: コピー済み住所。固定高さ（約2件分）で中だけスクロール、入力欄エリアの高さは不変 */
-#history{height:52px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-bottom:1px dashed #e3e3df;margin-bottom:2px}
+#history{flex:none;height:36px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-bottom:1px dashed #e3e3df;margin-bottom:2px}
 .hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 4px;min-height:32px;font-size:14px;touch-action:manipulation;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hitem b{color:#3d434a;font-weight:700}
 .hitem.copied{background:#c9ecd2;color:#043d1c;border-radius:8px}
 .hitem.copied b{color:#043d1c}
 .hempty{font-size:13px;color:#b9bdc2;padding:5px 2px}
-.histlabel{font-size:15px;font-weight:800;color:#16181a;margin:2px 2px 0}
+.histlabel{flex:none;font-size:13px;font-weight:700;color:#5b6066;margin:6px 2px 0}
 .histlabel span{font-size:13px;font-weight:400;color:#8a8f96;margin-left:8px}
 /* 住所ブロック: 市/町/丁目-番地をタップで個別編集 */
 .dmain{position:relative;padding-right:56px}
@@ -65,11 +65,11 @@
 .blk.on{border-color:#0e7a3e}
 .flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out)}
 .close{position:absolute;right:10px;top:14px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1}
-.steps{display:flex;align-items:center;gap:4px;background:#e3eae3;border-radius:16px;padding:5px;margin:0 auto 4px;width:92%}
-.steps span{flex:1;text-align:center;padding:9px 0;border-radius:12px;font-size:16px;font-weight:700;color:#5b6066}
-.steps span.on{background:#fff;color:#0b5a2e;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.steps span.done{color:#3d4a3d}
-.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
+.steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:92%}
+.steps button{flex:1;height:44px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
+.steps button.on{background:#fff;color:#16181a;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.steps button.done{color:#16181a}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important}
@@ -77,27 +77,26 @@
 </style></head><body><div class="wrap">
 <div class="top"><span>実効時給 <b id="topEff">--</b></span><span>戻り <span id="topRet">--</span></span></div>
 <div class="seg" id="mockSeg"><button onclick="mockMode('single')">モック:シングル</button><button onclick="mockMode('double')">モック:ダブル</button><button onclick="mockAdditional()">モック:追加</button></div>
-<div id="autoBadge" style="font-size:14px;font-weight:700;margin:-4px 2px 12px">次の案件待ち</div>
+<div id="autoBadge" style="flex:none;font-size:14px;font-weight:700;margin:0 2px 4px">次の案件待ち</div>
 
 <div class="card pick">
 <div class="label">ピック</div>
 <div id="stores"><div class="sub" style="padding-left:0">受諾案件はまだないよ</div></div>
 </div>
 
-<div class="card">
-<div class="label">ドロップ先住所（途中まで入力済み）</div>
-<div class="histlabel">履歴<span>コピー履歴はこの画面の間だけ</span></div>
+<div class="histlabel">履歴<span>押すとコピー</span></div>
 <div id="history"></div>
+<div class="card" style="display:flex;flex-direction:column;flex:1;min-height:0;border-bottom:0">
+<div class="label">ドロップ先住所（途中まで入力済み）</div>
 <div id="drops"></div>
 </div>
 <p class="note" id="statusNote">案件取得中…</p>
-</div>
 <div class="dock">
 <div class="steps" id="steps"></div>
 <div id="picker"></div>
 <div class="keypad" id="keypad"></div>
 <div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()">住所をコピー</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME</a></div>
-</div><div class="toast" id="toast"></div>
+</div></div><div class="toast" id="toast"></div>
 <script>
 'use strict';
 /* 住所入力特化ハブ（別ページ試行）。既存hub.htmlとは独立。
@@ -273,11 +272,20 @@ function parseAddr(addr){
 }
 /* いま何を編集しているか。editMode未指定なら住所の埋まり具合から自動判定。 */
 function effMode(d){
+ if(editMode)return editMode;
  if(!d||d.blank||!d.addr)return 'city';
  var pa=parseAddr(d.addr);
- if(pa&&pa.city&&!pa.town)return editMode==='city'?'city':'town';
- if(editMode)return editMode;
+ if(pa&&pa.city&&!pa.town)return 'town';
  return 'num';
+}
+function stepTap(kind){
+ var d=activeRow();var pa=d&&d.addr?parseAddr(d.addr):null;
+ if(kind==='city'){editMode='city';pickCity=null;pendingRest=pa?pa.rest:'';}
+ else if(kind==='town'){
+  if(pa&&pa.cityObj){editMode='town';pickCity=pa.cityObj;pendingRest=pa.rest;}
+  else{editMode='city';pickCity=null;pendingRest='';}
+ }else{editMode='num';pickCity=null;}
+ render();
 }
 function blocksHtml(d,isActive){
  var mode=isActive?effMode(d):null;
@@ -422,7 +430,7 @@ function renderSteps(mode,d){
  var cityDone=!!(pa&&pa.city),townDone=!!(pa&&pa.town);
  function st(kind,label,done){
   var on=mode===kind;
-  return '<span class="'+(on?'on':done?'done':'')+'">'+(done&&!on?'✓ ':kind==='city'?'1 ':kind==='town'?'2 ':'3 ')+label+'</span>';
+  return '<button class="'+(on?'on':done?'done':'')+'" onclick="stepTap(\''+kind+'\')">'+(done&&!on?'✓ ':kind==='city'?'1 ':kind==='town'?'2 ':'3 ')+label+'</button>';
  }
  document.getElementById('steps').innerHTML=st('city','市',cityDone)+st('town','町名',townDone)+st('num','番地',false);
 }
