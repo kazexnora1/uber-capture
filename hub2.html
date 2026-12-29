@@ -286,7 +286,7 @@ function render(){
 }
 function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
- var needCity=d&&!d.addr;
+ var needCity=d&&(!d.addr||pickCity);
  document.getElementById('keypad').style.display=needCity?'none':'grid';
  p.className=needCity?'show':'';
  if(!needCity){p.innerHTML='';pickCity=null;return;}
@@ -294,7 +294,7 @@ function renderPicker(){
   p.innerHTML='<div class="picklabel">市から選ぶ</div><div class="chips">'
    +CITIES.map(function(c,i){return '<button data-city="'+i+'">'+esc(c.short)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-city]').forEach(function(b){
-   b.addEventListener('click',function(){pickCity=CITIES[Number(b.dataset.city)];renderPicker();});
+   b.addEventListener('click',function(){pickCity=CITIES[Number(b.dataset.city)];var m=materialize(activeIdx);m.addr=pickCity.city;save();render();});
   });
  }else{
   p.innerHTML='<div class="picklabel">'+esc(pickCity.city)+' ・ 町を選ぶ</div><div class="chips">'
@@ -315,7 +315,7 @@ function materialize(i){
 }
 function chooseTown(t){
  var d=materialize(activeIdx);
- d.addr=pickCity.city+t;pickCity=null;save();render();
+ d.addr=(d.addr===pickCity.city?d.addr:pickCity.city)+t;pickCity=null;save();render();
  toast('丁目・番地を入れてね');
 }
 function clearRow(i){
