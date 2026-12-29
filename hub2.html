@@ -15,7 +15,7 @@
 #picker.show{display:block;animation:pickerIn .18s var(--ease-out)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .top{flex:none;display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 2px;font-size:13px;color:#5b6066}
-#autoBadge{font-size:12px;font-weight:700;color:#8a8f96}
+#autoBadge{font-size:11px;letter-spacing:2px;color:#b9bdc2}
 .top b{color:#16181a;font-size:15px;font-variant-numeric:tabular-nums}
 .seg{flex:none;display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:8px}
 .seg.show{display:flex}
@@ -44,7 +44,13 @@
 @keyframes copyPop{from{transform:scale(.98)}to{transform:scale(1)}}
 .copy:active{transform:scale(.97);transition-duration:.09s}
 .navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.note{flex:none;font-size:11px;color:#8a8f96;white-space:nowrap}
+.note{flex:none;font-size:13px;color:#b9bdc2;white-space:nowrap}
+.note.ok{color:#0e7a3e}.note.err{color:#c62f2f}.note.mock{color:#d97706}
+.note.busy{animation:notePulse 1s ease-in-out infinite alternate}
+@keyframes notePulse{from{opacity:.3}to{opacity:1}}
+#picker .chips{margin-top:32px}
+.blk.ph{min-width:72px}
+.copy{font-size:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .18s var(--ease-out)}
 .chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
@@ -78,18 +84,18 @@
  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style></head><body><div class="wrap">
-<div class="top"><span>実効時給 <b id="topEff">--</b></span><span id="autoBadge">次の案件待ち</span><span>戻り <span id="topRet">--</span></span></div>
-<div class="seg" id="mockSeg"><button onclick="mockMode('single')">モック:シングル</button><button onclick="mockMode('double')">モック:ダブル</button><button onclick="mockAdditional()">モック:追加</button></div>
+<div class="top"><b id="topEff">¥--</b><span id="autoBadge">○</span><span id="topRet">↩ --</span></div>
+<div class="seg" id="mockSeg"><button onclick="mockMode('single')">1</button><button onclick="mockMode('double')">×2</button><button onclick="mockAdditional()">+</button></div>
 
-<div class="card pick"><div id="stores"><span class="sub">受諾案件はまだないよ</span></div></div>
+<div class="card pick"><div id="stores"></div></div>
 
-<div class="histrow"><div id="history"></div><span class="note" id="statusNote">案件取得中…</span></div>
+<div class="histrow"><div id="history"></div><span class="note busy" id="statusNote">●</span></div>
 <div id="drops"></div>
 <div class="dock">
 <div class="steps" id="steps"></div>
 <div id="picker"></div>
 <div class="keypad" id="keypad"></div>
-<div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()">住所をコピー</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME</a></div>
+<div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()" aria-label="コピー">⧉</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME ↗</a></div>
 </div></div><div class="toast" id="toast"></div>
 <script>
 'use strict';
@@ -144,7 +150,7 @@ function prefill(c){
  return a;
 }
 function displayRows(){
- return state.rows.concat([{key:'__blank',kind:'blank',addr:'',meta:'空欄（手入力用）',blank:true}]);
+ return state.rows.concat([{key:'__blank',kind:'blank',addr:'',meta:'',blank:true}]);
 }
 function activeRow(){var r=displayRows();return r[Math.min(activeIdx,r.length-1)];}
 function setActiveByKey(key){
@@ -158,12 +164,12 @@ function rowsForCase(c){
   effHourly:c.effHourly,returnMin:c.returnMin,at:c.at||Date.now()};
  if((c.multiplier||1)>=2){
   return [
-   Object.assign({},base,{key:c.id+':d1',kind:'d1',addr:'',meta:'D1 近い方（手入力）'}),
-   Object.assign({},base,{key:c.id+':d2',kind:'d2',addr:prefill(c),meta:'D2 遠い方（途中まで入力済み）'})
+   Object.assign({},base,{key:c.id+':d1',kind:'d1',addr:'',meta:'D1'}),
+   Object.assign({},base,{key:c.id+':d2',kind:'d2',addr:prefill(c),meta:'D2'})
   ];
  }
  return [Object.assign({},base,{key:c.id+':d',kind:c.additional?'additional':'drop',
-  addr:prefill(c),meta:c.additional?'追加の配達ドロップ':'ドロップ'})];
+  addr:prefill(c),meta:c.additional?'+':''})];
 }
 function ingestCases(cases){
  var now=Date.now();
@@ -201,7 +207,7 @@ function callApi(action,args){
   .then(function(r){if(timer)clearTimeout(timer);return r.json();})
   .catch(function(e){if(timer)clearTimeout(timer);throw e;});
 }
-function setNote(msg){document.getElementById('statusNote').textContent=msg;}
+function setNote(msg){var e=document.getElementById('statusNote');e.textContent='●';e.className='note '+(msg.indexOf('失敗')>=0?'err':msg.indexOf('モック')>=0?'mock':msg.indexOf('更新')>=0?'ok':'busy');}
 function fetchCases(){
  if(MOCK_MODE)return;
  if(casesLoading&&Date.now()-casesLoadingAt<8000)return;
@@ -232,7 +238,8 @@ setInterval(fetchCases,30000);
 var effShown=null,effRaf=null;
 function setEff(v){
  var el=document.getElementById('topEff');
- if(v==null){effShown=null;if(effRaf)cancelAnimationFrame(effRaf);el.textContent='--';return;}
+ if(v==null){effShown=null;if(effRaf)cancelAnimationFrame(effRaf);el.textContent='¥--';el.style.color='#b9bdc2';return;}
+ el.style.color=v>=1400?'#043d1c':v>=1300?'#0e7a3e':v>=1100?'#d97706':'#c62f2f';
  if(effShown===v){el.textContent='¥'+v.toLocaleString();return;}
  var from=effShown==null?v:effShown;effShown=v;
  if(from===v||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -286,28 +293,28 @@ function blocksHtml(d,isActive){
  function blk(kind,text,ph){
   return '<span class="blk'+(ph?' ph':'')+(mode===kind?' on':'')+'" data-block="'+kind+'">'+esc(text)+'</span>';
  }
- if(d.blank)return blk('city','市',true)+blk('town','町名',true)+blk('num','番地',true);
- if(!d.addr)return blk('city','市',true)+blk('town','町名',true)+blk('num','番地',true);
+ if(d.blank)return blk('city','',true)+blk('town','',true)+blk('num','',true);
+ if(!d.addr)return blk('city','',true)+blk('town','',true)+blk('num','',true);
  var pa=parseAddr(d.addr);
  if(!pa)return blk('num',d.addr,false);
  return blk('city',pa.city,false)
-  +(pa.town?blk('town',pa.town,false):blk('town','町名',true))
-  +(pa.rest?blk('num',pa.rest,false):blk('num','番地',true));
+  +(pa.town?blk('town',pa.town,false):blk('town','',true))
+  +(pa.rest?blk('num',pa.rest,false):blk('num','',true));
 }
 /* 履歴表示（固定高さエリア内、最新が上、タップで再コピー） */
 function renderHistory(){
  var el=document.getElementById('history');if(!el)return;
  var h=state.history||[];
- if(!h.length){el.innerHTML='<div class="hempty">履歴（押すとコピー）</div>';return;}
+ if(!h.length){el.innerHTML='';return;}
  el.innerHTML=h.map(function(x,i){
   return '<button class="hitem" data-hist="'+i+'">✓ <b>'+esc(x.addr)+'</b>'
-   +(x.store?' ・ '+esc(x.store):'')+'</button>';
+   +(x.store?' '+esc(x.store):'')+'</button>';
  }).join('');
  el.querySelectorAll('[data-hist]').forEach(function(b){
   b.addEventListener('click',function(){
    var x=state.history[Number(b.dataset.hist)];if(!x)return;
-   copyText(x.addr);toast('再コピーした：'+x.addr);
-   b.classList.add('copied');var orig=b.innerHTML;b.innerHTML='✓ コピーした <b>'+esc(x.addr)+'</b>';
+   copyText(x.addr);toast('✓');
+   b.classList.add('copied');var orig=b.innerHTML;b.innerHTML='✓ <b>'+esc(x.addr)+'</b>';
    setTimeout(function(){b.classList.remove('copied');b.innerHTML=orig;},900);
   });
  });
@@ -325,21 +332,22 @@ function render(){
  var latest=state.latest;
  setEff(latest&&latest.effHourly!=null?Number(latest.effHourly):null);
  document.getElementById('topRet').textContent=
-  latest&&latest.returnMin!=null?latest.returnMin+'分':'--';
+  latest&&latest.returnMin!=null?'↩ '+latest.returnMin+'′':'↩ --';
  var nb=state.rows.length;
- document.getElementById('autoBadge').textContent=
-  nb===0?'次の案件待ち':'ドロップ欄 '+nb+'段';
+ var badge=document.getElementById('autoBadge');
+ badge.textContent=nb===0?'○':'●'.repeat(Math.min(nb,5));
+ badge.style.color=nb===0?'#b9bdc2':'#0e7a3e';
  /* ピック店名（欄が残っている案件の店、重複なし・古い順） */
  var seenStore={},storesHtml='';
  state.rows.forEach(function(r){
   if(!r.store||seenStore[r.caseId])return;
   seenStore[r.caseId]=true;
   storesHtml+='<span class="store"><span class="dot g"></span><span>'+esc(r.store)+'</span>'
-   +'<span class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' / '+esc(r.offeredMin)+'分':'')
-   +((r.kind==='d1'||r.kind==='d2')?' ・ ダブル':r.kind==='additional'?' ・ 追加':'')+'</span></span>';
+   +'<span class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' '+esc(r.offeredMin)+'′':'')
+   +((r.kind==='d1'||r.kind==='d2')?' ×2':r.kind==='additional'?' +':'')+'</span></span>';
  });
  document.getElementById('stores').innerHTML=
-  storesHtml||'<span class="sub">受諾案件はまだないよ</span>';
+  storesHtml;
  renderHistory();
  var el=document.getElementById('drops');el.innerHTML='';
  rows.forEach(function(d,i){
@@ -347,7 +355,7 @@ function render(){
   row.innerHTML='<div class="dmain '+(i===activeIdx?'':'dim')+'">'
    +'<div class="daddr">'
    +blocksHtml(d,i===activeIdx)+'</div>'
-   +'<div class="dmeta">'+esc(d.meta)+(d.store?' ・ '+esc(d.store):'')+(i===activeIdx?' ・入力中':'')+'</div>'
+   +'<div class="dmeta">'+(esc(d.meta)+(i===activeIdx?' ●':'')||'&nbsp;')+'</div>'
    +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
    +'</div>'
    +(rows.length>2?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
@@ -424,9 +432,9 @@ function renderSteps(mode,d){
  var cityDone=!!(pa&&pa.city),townDone=!!(pa&&pa.town);
  function st(kind,label,done){
   var on=mode===kind;
-  return '<button class="'+(on?'on':done?'done':'')+'" onclick="stepTap(\''+kind+'\')">'+(done&&!on?'✓ ':kind==='city'?'1 ':kind==='town'?'2 ':'3 ')+label+'</button>';
+  return '<button class="'+(on?'on':done?'done':'')+'" onclick="stepTap(\''+kind+'\')">'+(done&&!on?'✓':kind==='city'?'1':kind==='town'?'2':'3')+'</button>';
  }
- document.getElementById('steps').innerHTML=st('city','市',cityDone)+st('town','町名',townDone)+st('num','番地',false);
+ document.getElementById('steps').innerHTML=st('city','',cityDone)+st('town','',townDone)+st('num','',false);
 }
 function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
@@ -437,7 +445,7 @@ function renderPicker(){
  p.className=showPicker?'show':'';
  if(!showPicker){p.innerHTML='';return;}
  if(mode==='city'){
-  p.innerHTML='<div class="picklabel">市から選ぶ</div><div class="chips">'
+  p.innerHTML='<div class="chips">'
    +CITIES.map(function(c,i){return '<button data-city="'+i+'">'+esc(c.short)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-city]').forEach(function(b){
    b.addEventListener('click',function(){
@@ -450,7 +458,7 @@ function renderPicker(){
   var pa=parseAddr(d.addr);
   if(!pickCity&&pa)pickCity=pa.cityObj;
   if(!pickCity){editMode='city';renderPicker();return;}
-  p.innerHTML='<div class="picklabel">'+esc(pickCity.city)+' ・ 町を選ぶ</div><div class="chips">'
+  p.innerHTML='<div class="chips">'
    +pickCity.towns.map(function(t){return '<button data-town="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-town]').forEach(function(b){
    b.addEventListener('click',function(){chooseTown(b.dataset.town);flyChipToBlock(b,'town');});
@@ -461,7 +469,7 @@ function renderPicker(){
 function materialize(i){
  var rows=displayRows();var d=rows[i];
  if(d.blank){
-  d={key:'manual-'+Date.now()+'-'+(++manualSeq),caseId:null,kind:'manual',addr:'',meta:'手入力',store:''};
+  d={key:'manual-'+Date.now()+'-'+(++manualSeq),caseId:null,kind:'manual',addr:'',meta:'',store:''};
   state.rows.push(d);activeIdx=state.rows.length-1;state.activeKey=d.key;
  }
  return state.rows[activeIdx];
@@ -470,7 +478,6 @@ function chooseTown(t){
  var d=materialize(activeIdx);
  d.addr=pickCity.city+t+(pendingRest||'');
  pendingRest='';pickCity=null;editMode='num';save();render();
- toast('丁目・番地を入れてね');
 }
 function removeRow(i,markDone){
  var d=state.rows[i];if(!d)return;
@@ -480,15 +487,15 @@ function removeRow(i,markDone){
  if(activeIdx>=state.rows.length)activeIdx=state.rows.length?state.rows.length-1:0;
  save();render();
 }
-function deleteRow(i){editMode=null;pickCity=null;pendingRest='';removeRow(i,true);toast('欄を閉じた');}
+function deleteRow(i){editMode=null;pickCity=null;pendingRest='';removeRow(i,true);toast('×');}
 function swapRow(i){
  var rows=displayRows();
  var j=i===0?1:i-1;
  if(j<0||j>=rows.length)return;
- if(rows[i].blank||rows[j].blank){toast('空欄とは入れ替えられないよ');return;}
+ if(rows[i].blank||rows[j].blank){toast('—');return;}
  var tmp=state.rows[i];state.rows[i]=state.rows[j];state.rows[j]=tmp;
  activeIdx=j;state.activeKey=state.rows[j].key;save();render();
- toast('順番を入れ替えた');
+ toast('⇅');
 }
 
 /* テンキー */
@@ -535,30 +542,30 @@ function consumeActive(){
 var copyMorphTimer=null;
 function copyMorph(){
  var b=document.getElementById('copyBtn');if(!b)return;
- b.textContent='✓ コピーした';
+ b.textContent='✓';
  b.classList.remove('done');void b.offsetWidth; /* アニメーション再始動 */
  b.classList.add('done');
  clearTimeout(copyMorphTimer);
  copyMorphTimer=setTimeout(function(){
-  b.textContent='住所をコピー';b.classList.remove('done');
+  b.textContent='⧉';b.classList.remove('done');
  },900);
 }
 function copyAddr(){
  var d=activeRow();
- if(!d||d.blank||!d.addr){toast('空欄だよ');return;}
+ if(!d||d.blank||!d.addr){toast('∅');return;}
  copyText(d.addr);
  copyMorph();
  pushHistory(d);
- toast('コピーした：'+d.addr);
+ toast('✓');
  consumeActive();
 }
 function naviTap(ev){
  var d=activeRow();
- if(!d||d.blank||!d.addr){ev.preventDefault();toast('空欄だよ');return;}
+ if(!d||d.blank||!d.addr){ev.preventDefault();toast('∅');return;}
  /* hrefのショートカット起動は止めない。コピーは保険、欄は少し遅れて畳む */
  copyText(d.addr);
  pushHistory(d);
- toast('コピーしてNAVITIMEへ：'+d.addr);
+ toast('↗');
  editMode=null;pickCity=null;pendingRest='';
  var i=activeIdx;
  setTimeout(function(){removeRow(i,true);},700);
