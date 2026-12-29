@@ -1,0 +1,405 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>住所入力ハブ</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a}
+.wrap{max-width:430px;margin:0 auto;padding:10px 12px 340px}
+#drops{height:172px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(430px,100%);background:rgba(244,244,242,.98);border-top:1px solid #dddeda;z-index:5;padding:8px 12px calc(8px + env(safe-area-inset-bottom)) 12px}
+.dock .keypad{margin:0 auto 64px;width:78%}
+#picker{margin:0 auto 64px;width:92%}
+#picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
+#picker.show{display:block}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 10px;font-size:13px;color:#5b6066}
+.top b{color:#16181a;font-size:15px}
+.seg{display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:12px}
+.seg.show{display:flex}
+.seg button{flex:1;height:48px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
+.card{background:transparent;border:0;border-bottom:1px solid #e3e3df;border-radius:0;padding:10px 2px;margin-bottom:6px}
+.card.pick{padding:10px 12px}
+.label{font-size:12px;font-weight:700;letter-spacing:.08em;color:#8a8f96;margin-bottom:6px}
+.store{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;line-height:1.25;margin-top:4px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
+.sub{font-size:13px;color:#5b6066;margin-top:2px;padding-left:22px}
+.drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:10px;transition:transform .28s ease,opacity .28s ease,max-height .28s ease,margin .28s ease;max-height:140px;overflow:hidden}
+.drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
+.dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:10px 12px;min-height:64px;background:#fff}
+.dmain.dim{border-color:#e3e3df;background:transparent}
+.daddr{font-size:20px;font-weight:700;word-break:break-all}.daddr span{color:#b9bdc2;font-weight:400}
+.dmeta{font-size:13px;color:#5b6066;margin-top:2px}
+.handle{width:52px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
+.keypad button:active{background:#ececea}
+.cta{display:flex;gap:8px;margin-top:8px}
+.copy{flex:3;height:72px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700}
+.navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.note{font-size:13px;color:#5b6066;line-height:1.6;padding:2px 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
+.chips button:active{background:#ececea}
+.picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
+.rowact{display:flex;gap:8px;margin-top:8px}
+.rowact button{min-height:44px;padding:0 14px;font-size:14px;font-weight:600;border:1px solid #dddeda;border-radius:10px;background:#fafaf8;color:#5b6066}
+.rowact button.del{color:#c62f2f;border-color:#e8c4c4}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:9;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+</style></head><body><div class="wrap">
+<div class="top"><span>実効時給 <b id="topEff">--</b></span><span>戻り <span id="topRet">--</span></span></div>
+<div class="seg" id="mockSeg"><button onclick="mockMode('single')">モック:シングル</button><button onclick="mockMode('double')">モック:ダブル</button><button onclick="mockAdditional()">モック:追加</button></div>
+<div id="autoBadge" style="font-size:14px;font-weight:700;margin:-4px 2px 12px">次の案件待ち</div>
+
+<div class="card pick">
+<div class="label">ピック</div>
+<div id="stores"><div class="sub" style="padding-left:0">受諾案件はまだないよ</div></div>
+</div>
+
+<div class="card">
+<div class="label">ドロップ先住所（途中まで入力済み）</div>
+<div id="drops"></div>
+</div>
+<p class="note" id="statusNote">案件取得中…</p>
+</div>
+<div class="dock">
+<div id="picker"></div>
+<div class="keypad" id="keypad"></div>
+<div class="cta"><button class="copy" onclick="copyAddr()">住所をコピー</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME</a></div>
+</div><div class="toast" id="toast"></div>
+<script>
+'use strict';
+/* 住所入力特化ハブ（別ページ試行）。既存hub.htmlとは独立。
+   受諾案件をGAS api_cases から取得し、ドロップ住所欄だけを出す。
+   コピー済み/削除済み・入力途中の番地はlocalStorage保持（サーバー送信なし）。 */
+var API_URL='https://script.google.com/macros/s/AKfycbxcQPRdgT4niOmlhP5c6mfKZr5aeDhKqgwYBlxpUqtCT2h05zYcI6P_VD8SFWub87-gAw/exec';
+var params=new URLSearchParams(location.search);
+var MOCK_MODE=params.get('mock')==='1';
+var LS_KEY='hub2-address-v1'+(MOCK_MODE?'-mock':'');
+
+var CITIES=[
+ {city:'立川市',short:'立川',towns:['錦町','富士見町','高松町','曙町','幸町','栄町','柴崎町','砂川町','柏町','羽衣町','上砂町','若葉町','緑町','泉町','一番町','二番町','西砂町']},
+ {city:'国立市',short:'国立',towns:['青柳','西','富士見台','中','東','谷保','北','矢川','泉','石田']},
+ {city:'国分寺市',short:'国分寺',towns:['新町','西町','光町','日吉町','戸倉','北町','内藤','泉町','高木町','並木町','本多','東恋ヶ窪','西恋ヶ窪','南町','本町','東元町','西元町']},
+ {city:'昭島市',short:'昭島',towns:['中神町','玉川町','もくせいの杜','福島町','東町','郷地町','緑町','松原町','宮沢町','上川原町','田中町','大神町','拝島町','昭和町','つつじが丘','朝日町','美堀町','榎町','武蔵野']},
+ {city:'日野市',short:'日野',towns:['日野','日野本町','万願寺','神明','高幡','三沢','百草','程久保','落川','新井','石田','旭が丘','大坂上','東豊田','豊田','多摩平','平山','南平','東平山','西平山','川辺堀之内','上田','宮','栄町','さくら町','下田','新町','日野台','富士町']},
+ {city:'小平市',short:'小平',towns:['小川町','小川東町','上水本町','上水新町','花小金井','仲町','美園町','小川西町','学園東町','学園西町','鈴木町','天神町','大沼町','御幸町','回田町','中島町','喜平町','上水南町','津田町','栄町','たかの台','花小金井南町']},
+ {city:'東大和市',short:'東大和',towns:['桜が丘','向原','清水','中央','南街','奈良橋','高木','立野','仲原','湖畔','芋窪','蔵敷','狭山']},
+ {city:'武蔵村山市',short:'武蔵村山',towns:['学園','大南','三ツ木','本町','中央','緑が丘','残堀','岸','中原','伊奈平','神明','榎','中藤','三ツ藤']},
+ {city:'府中市',short:'府中',towns:['宮西町','宮町','寿町','府中町','緑町','片町','本町','矢崎町','日鋼町','美好町','幸町','紅葉丘','若松町','白糸台','小柳町','是政','押立町','車返','天神町','南町','住吉町','分梅町','栄町','晴見町','浅間町','八幡町','新町','武蔵台','北山町','西原町','四谷','日新町','本宿町','西府町','中河原','東芝町','弥生町','朝日町','清水が丘','多磨町','日吉町']}
+];
+
+/* state.rows: 表示中の欄（末尾の空欄は含めない。render時に足す）
+   row = {key, caseId, kind, addr, meta, store, price, offeredMin, effHourly, returnMin, at}
+   state.done: {key: ts} コピー済み/削除済み（復活させない）
+   state.seen: {caseId: ts} 欄を作った案件（再取得で二重に作らない） */
+function loadState(){
+ try{var s=JSON.parse(localStorage.getItem(LS_KEY)||'null');
+  if(s&&Array.isArray(s.rows))return {rows:s.rows,done:s.done||{},seen:s.seen||{},activeKey:s.activeKey||null,latest:s.latest||null};
+ }catch(e){}
+ return {rows:[],done:{},seen:{},activeKey:null,latest:null};
+}
+var state=loadState();
+var activeIdx=0; /* rows+空欄の中のindex */
+var pickCity=null;
+var manualSeq=0;
+
+function save(){
+ var cut=Date.now()-24*3600000;
+ Object.keys(state.done).forEach(function(k){if(state.done[k]<cut)delete state.done[k];});
+ Object.keys(state.seen).forEach(function(k){if(state.seen[k]<cut)delete state.seen[k];});
+ try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function prefill(c){
+ var a=(c.city||'')+(c.town||'');
+ if(c.chome)a+=c.chome+'-';
+ return a;
+}
+function displayRows(){
+ return state.rows.concat([{key:'__blank',kind:'blank',addr:'',meta:'空欄（手入力用）',blank:true}]);
+}
+function activeRow(){var r=displayRows();return r[Math.min(activeIdx,r.length-1)];}
+function setActiveByKey(key){
+ var r=displayRows();
+ for(var i=0;i<r.length;i++)if(r[i].key===key){activeIdx=i;state.activeKey=key;return;}
+}
+
+/* 案件→欄。ダブルはD1空欄＋D2途中まで、追加/シングルは1段。 */
+function rowsForCase(c){
+ var base={caseId:c.id,store:c.store||'',price:c.price,offeredMin:c.offeredMin||0,
+  effHourly:c.effHourly,returnMin:c.returnMin,at:c.at||Date.now()};
+ if((c.multiplier||1)>=2){
+  return [
+   Object.assign({},base,{key:c.id+':d1',kind:'d1',addr:'',meta:'D1 近い方（手入力）'}),
+   Object.assign({},base,{key:c.id+':d2',kind:'d2',addr:prefill(c),meta:'D2 遠い方（途中まで入力済み）'})
+  ];
+ }
+ return [Object.assign({},base,{key:c.id+':d',kind:c.additional?'additional':'drop',
+  addr:prefill(c),meta:c.additional?'追加の配達ドロップ':'ドロップ'})];
+}
+function ingestCases(cases){
+ var now=Date.now();
+ var eligible=cases.filter(function(c){
+  if(!c||c.status!=='accepted'||!c.at)return false;
+  var age=now-c.at;
+  return age>=-5*60000&&age<=2*3600000&&age<=((c.offeredMin||0)+30)*60000;
+ }).sort(function(a,b){return a.at-b.at;});
+ var addedFocusKey=null;
+ eligible.forEach(function(c){
+  state.latest={effHourly:c.effHourly,returnMin:c.returnMin,at:c.at};
+  if(state.seen[c.id])return;
+  state.seen[c.id]=now;
+  rowsForCase(c).forEach(function(r){
+   if(state.done[r.key])return;
+   if(state.rows.some(function(x){return x.key===r.key;}))return;
+   state.rows.push(r);
+   if(r.addr)addedFocusKey=r.key; /* ダブルはD2、シングル/追加はその欄 */
+  });
+ });
+ /* 入力中（空欄以外を選択中）ならフォーカスを奪わない */
+ var cur=activeRow();
+ if(addedFocusKey&&(!cur||cur.blank||!cur.addr))setActiveByKey(addedFocusKey);
+ save();render();
+ return eligible.length;
+}
+
+/* GAS取得。30秒ポーリング＋復帰時即取得。8秒超の停滞はsupersede。 */
+var casesLoading=false,casesLoadingAt=0,fetchSeq=0;
+function callApi(action,args){
+ var ctl=('AbortController' in window)?new AbortController():null;
+ var timer=ctl?setTimeout(function(){ctl.abort();},25000):null;
+ return fetch(API_URL,{method:'POST',body:JSON.stringify({action:action,args:args}),
+   signal:ctl?ctl.signal:undefined})
+  .then(function(r){if(timer)clearTimeout(timer);return r.json();})
+  .catch(function(e){if(timer)clearTimeout(timer);throw e;});
+}
+function setNote(msg){document.getElementById('statusNote').textContent=msg;}
+function fetchCases(){
+ if(MOCK_MODE)return;
+ if(casesLoading&&Date.now()-casesLoadingAt<8000)return;
+ casesLoading=true;casesLoadingAt=Date.now();
+ var seq=++fetchSeq;
+ callApi('cases',[20]).then(function(res){
+  if(seq!==fetchSeq)return; /* supersede済み */
+  casesLoading=false;
+  if(!res||res.status!=='ok'||!res.cases){setNote('案件取得失敗（既存表示のまま）');return;}
+  var n=ingestCases(res.cases);
+  var d=new Date();
+  setNote('更新 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)
+   +(n?' ・ 受諾案件 '+n+'件':' ・ 受諾案件なし'));
+ }).catch(function(){
+  if(seq!==fetchSeq)return;
+  casesLoading=false;setNote('案件取得失敗（オフライン？既存表示のまま）');
+ });
+}
+function onResume(){fetchCases();}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')onResume();});
+window.addEventListener('pageshow',onResume);
+window.addEventListener('focus',onResume);
+setInterval(fetchCases,30000);
+
+/* 表示 */
+function render(){
+ var rows=displayRows();
+ if(activeIdx>=rows.length)activeIdx=rows.length-1;
+ if(activeIdx<0)activeIdx=0;
+ var latest=state.latest;
+ document.getElementById('topEff').textContent=
+  latest&&latest.effHourly!=null?'¥'+Number(latest.effHourly).toLocaleString():'--';
+ document.getElementById('topRet').textContent=
+  latest&&latest.returnMin!=null?latest.returnMin+'分':'--';
+ var nb=state.rows.length;
+ document.getElementById('autoBadge').textContent=
+  nb===0?'次の案件待ち':'ドロップ欄 '+nb+'段';
+ /* ピック店名（欄が残っている案件の店、重複なし・古い順） */
+ var seenStore={},storesHtml='';
+ state.rows.forEach(function(r){
+  if(!r.store||seenStore[r.caseId])return;
+  seenStore[r.caseId]=true;
+  storesHtml+='<div class="store"><span class="dot g"></span><span>'+esc(r.store)+'</span></div>'
+   +'<div class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' / '+esc(r.offeredMin)+'分':'')
+   +((r.kind==='d1'||r.kind==='d2')?' ・ ダブル':r.kind==='additional'?' ・ 追加':'')+'</div>';
+ });
+ document.getElementById('stores').innerHTML=
+  storesHtml||'<div class="sub" style="padding-left:0">受諾案件はまだないよ</div>';
+ var el=document.getElementById('drops');el.innerHTML='';
+ rows.forEach(function(d,i){
+  var row=document.createElement('div');row.className='drow';row.dataset.key=d.key;
+  row.innerHTML='<div class="dmain '+(i===activeIdx?'':'dim')+'">'
+   +'<div class="daddr"><span class="dot r" style="display:inline-block;margin-right:8px"></span>'
+   +(d.addr?esc(d.addr):'<span>市・町・丁目-</span>')+'<span>番地</span></div>'
+   +'<div class="dmeta">'+esc(d.meta)+(d.store?' ・ '+esc(d.store):'')+(i===activeIdx?' ・入力中':'')+'</div>'
+   +(i===activeIdx&&d.addr&&!d.blank
+     ?'<div class="rowact"><button data-act="clear">内容を消す</button>'
+      +'<button class="del" data-act="delete">欄ごと削除</button></div>':'')
+   +'</div>'
+   +(rows.length>2?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
+  row.querySelector('.dmain').addEventListener('click',function(ev){
+   var act=ev.target&&ev.target.dataset?ev.target.dataset.act:null;
+   if(act==='clear'){ev.stopPropagation();clearRow(i);return;}
+   if(act==='delete'){ev.stopPropagation();deleteRow(i);return;}
+   activeIdx=i;state.activeKey=d.key;pickCity=null;save();render();
+  });
+  var h=row.querySelector('.handle');
+  if(h)h.addEventListener('click',function(ev){ev.stopPropagation();swapRow(i);});
+  el.appendChild(row);
+ });
+ var act=activeRow();
+ var navi=document.getElementById('naviBtn');
+ navi.href=act&&act.addr
+  ?('shortcuts://run-shortcut?name='+encodeURIComponent('ナビタイムコピー')
+    +'&input=text&text='+encodeURIComponent(act.addr))
+  :'#';
+ renderPicker();
+}
+function renderPicker(){
+ var p=document.getElementById('picker');var d=activeRow();
+ var needCity=d&&!d.addr;
+ document.getElementById('keypad').style.display=needCity?'none':'grid';
+ p.className=needCity?'show':'';
+ if(!needCity){p.innerHTML='';pickCity=null;return;}
+ if(!pickCity){
+  p.innerHTML='<div class="picklabel">市から選ぶ</div><div class="chips">'
+   +CITIES.map(function(c,i){return '<button data-city="'+i+'">'+esc(c.short)+'</button>';}).join('')+'</div>';
+  p.querySelectorAll('[data-city]').forEach(function(b){
+   b.addEventListener('click',function(){pickCity=CITIES[Number(b.dataset.city)];renderPicker();});
+  });
+ }else{
+  p.innerHTML='<div class="picklabel">'+esc(pickCity.city)+' ・ 町を選ぶ</div><div class="chips">'
+   +pickCity.towns.map(function(t){return '<button data-town="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div>';
+  p.querySelectorAll('[data-town]').forEach(function(b){
+   b.addEventListener('click',function(){chooseTown(b.dataset.town);});
+  });
+ }
+}
+/* 空欄/空の欄への入力は手入力欄として確定させる */
+function materialize(i){
+ var rows=displayRows();var d=rows[i];
+ if(d.blank){
+  d={key:'manual-'+Date.now()+'-'+(++manualSeq),caseId:null,kind:'manual',addr:'',meta:'手入力',store:''};
+  state.rows.push(d);activeIdx=state.rows.length-1;state.activeKey=d.key;
+ }
+ return state.rows[activeIdx];
+}
+function chooseTown(t){
+ var d=materialize(activeIdx);
+ d.addr=pickCity.city+t;pickCity=null;save();render();
+ toast('丁目・番地を入れてね');
+}
+function clearRow(i){
+ var d=state.rows[i];if(!d)return;
+ d.addr='';activeIdx=i;pickCity=null;save();render();
+ toast('内容を消した。市から入れ直せるよ');
+}
+function removeRow(i,markDone){
+ var d=state.rows[i];if(!d)return;
+ if(markDone)state.done[d.key]=Date.now();
+ state.rows.splice(i,1);
+ if(activeIdx>=state.rows.length)activeIdx=state.rows.length; /* 空欄へ */
+ save();render();
+}
+function deleteRow(i){removeRow(i,true);toast('欄を削除した');}
+function swapRow(i){
+ var rows=displayRows();
+ var j=i===0?1:i-1;
+ if(j<0||j>=rows.length)return;
+ if(rows[i].blank||rows[j].blank){toast('空欄とは入れ替えられないよ');return;}
+ var tmp=state.rows[i];state.rows[i]=state.rows[j];state.rows[j]=tmp;
+ activeIdx=j;state.activeKey=state.rows[j].key;save();render();
+ toast('順番を入れ替えた');
+}
+
+/* テンキー */
+var keys=['1','2','3','4','5','6','7','8','9','-','0','⌫'];
+var kp=document.getElementById('keypad');
+keys.forEach(function(k){
+ var b=document.createElement('button');b.textContent=k;
+ b.addEventListener('click',function(){
+  var d=activeRow();
+  if(k==='⌫'){
+   if(d.blank||!d.addr)return;
+   d=materialize(activeIdx);
+   if(d.addr.length>0)d.addr=d.addr.slice(0,-1);
+  }else{
+   d=materialize(activeIdx);
+   d.addr=(d.addr||'')+k;
+  }
+  save();render();
+ });
+ kp.appendChild(b);
+});
+
+/* コピー/NAVITIME: 使った欄は上へ抜けて消える */
+function copyText(t){
+ function fallback(){
+  var ta=document.createElement('textarea');ta.value=t;
+  ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');}catch(e){}
+  document.body.removeChild(ta);
+ }
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(t).catch(fallback);
+ }else fallback();
+}
+function consumeActive(){
+ var i=activeIdx;var d=state.rows[i];if(!d)return;
+ var rowEl=document.querySelector('.drow[data-key="'+CSS.escape(d.key)+'"]');
+ if(rowEl)rowEl.classList.add('out');
+ setTimeout(function(){removeRow(i,true);},300);
+}
+function copyAddr(){
+ var d=activeRow();
+ if(!d||d.blank||!d.addr){toast('空欄だよ');return;}
+ copyText(d.addr);
+ toast('コピーした：'+d.addr);
+ consumeActive();
+}
+function naviTap(ev){
+ var d=activeRow();
+ if(!d||d.blank||!d.addr){ev.preventDefault();toast('空欄だよ');return;}
+ /* hrefのショートカット起動は止めない。コピーは保険、欄は少し遅れて畳む */
+ copyText(d.addr);
+ toast('コピーしてNAVITIMEへ：'+d.addr);
+ var i=activeIdx;
+ setTimeout(function(){removeRow(i,true);},700);
+}
+var tt;
+function toast(s){
+ var e=document.getElementById('toast');e.textContent=s;e.className='toast show';
+ clearTimeout(tt);tt=setTimeout(function(){e.className='toast';},1600);
+}
+
+/* モック（?mock=1）: サーバー送信なし */
+function mockCase(kind){
+ var now=Date.now();
+ if(kind==='double')return {id:'mock-double-'+now,at:now,status:'accepted',
+  store:'マクドナルド 伊勢丹前店',city:'立川市',town:'錦町',chome:'1',
+  price:809,offeredMin:37,effHourly:1420,returnMin:8,multiplier:2,additional:false};
+ if(kind==='additional')return {id:'mock-add-'+now,at:now,status:'accepted',
+  store:'松屋 立川南口店',city:'立川市',town:'柴崎町',chome:'3',
+  price:320,offeredMin:14,effHourly:1350,returnMin:5,multiplier:1,additional:true};
+ return {id:'mock-single-'+now,at:now,status:'accepted',
+  store:'マクドナルド 伊勢丹前店',city:'立川市',town:'曙町',chome:'2',
+  price:373,offeredMin:21,effHourly:1350,returnMin:8,multiplier:1,additional:false};
+}
+function mockMode(kind){
+ state={rows:[],done:{},seen:{},activeKey:null,latest:null};
+ activeIdx=0;pickCity=null;
+ ingestCases([mockCase(kind)]);
+ setNote('モック表示中（サーバー送信なし）');
+}
+function mockAdditional(){
+ ingestCases([mockCase('additional')]);
+ setNote('モック表示中（サーバー送信なし）');
+}
+
+/* 起動 */
+if(state.activeKey)setActiveByKey(state.activeKey);
+if(MOCK_MODE){
+ document.getElementById('mockSeg').className='seg show';
+ if(!state.rows.length)mockMode('single');
+ else{render();setNote('モック表示中（サーバー送信なし）');}
+}else{
+ render();
+ fetchCases();
+}
+</script></body></html>
