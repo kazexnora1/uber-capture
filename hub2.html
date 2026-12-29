@@ -256,6 +256,7 @@ function setEff(v){
  effRaf=requestAnimationFrame(step);
 }
 /* 住所を市/町/丁目-番地に分割。分割できないものはnull（1ブロック表示）。 */
+function numOnly(s){return (s||'').replace(/[^0-9-]/g,'');} /* 番地は数字と-だけ。町名の残り等を混入させない */
 function parseAddr(addr){
  if(!addr)return null;
  for(var i=0;i<CITIES.length;i++){
@@ -265,9 +266,9 @@ function parseAddr(addr){
   var towns=c.towns.slice().sort(function(a,b){return b.length-a.length;});
   for(var j=0;j<towns.length;j++){
    if(rest.indexOf(towns[j])===0)
-    return {cityObj:c,city:c.city,town:towns[j],rest:rest.slice(towns[j].length)};
+    return {cityObj:c,city:c.city,town:towns[j],rest:numOnly(rest.slice(towns[j].length))};
   }
-  return {cityObj:c,city:c.city,town:'',rest:rest};
+  return {cityObj:c,city:c.city,town:'',rest:numOnly(rest)};
  }
  return null;
 }
@@ -476,7 +477,7 @@ function materialize(i){
 }
 function chooseTown(t){
  var d=materialize(activeIdx);
- d.addr=pickCity.city+t+(pendingRest||'');
+ d.addr=pickCity.city+t+numOnly(pendingRest);
  pendingRest='';pickCity=null;editMode='num';save();render();
 }
 function removeRow(i,markDone){
@@ -511,6 +512,7 @@ keys.forEach(function(k){
    if(d.addr.length>0)d.addr=d.addr.slice(0,-1);
   }else{
    d=materialize(activeIdx);
+   var pa0=parseAddr(d.addr);if(pa0&&pa0.town)d.addr=pa0.city+pa0.town+pa0.rest; /* 混入した町名残りを掃除 */
    d.addr=(d.addr||'')+k;
   }
   editMode='num';save();render();
