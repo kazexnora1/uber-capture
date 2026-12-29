@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>住所入力ハブ</title>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>住所入力ハブ</title><link rel="preconnect" href="https://script.google.com"><link rel="dns-prefetch" href="https://script.google.com"><link rel="preconnect" href="https://script.googleusercontent.com"><link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <style>
 /* イージング（Bézier Easingの考え方をvanillaで。ライブラリは入れない）:
    ease-out = Emil系の減速曲線。入場・繰り上がりなど「落ち着く」動き用。
@@ -27,15 +27,15 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:12px;color:#5b6066}
-.drow{display:flex;flex-direction:row;align-items:stretch;gap:8px;margin-top:6px;transition:transform .3s var(--ease-snap),opacity .3s var(--ease-snap),max-height .3s var(--ease-snap),margin .3s var(--ease-snap);max-height:140px;overflow:hidden}
+.drow{display:flex;flex-direction:row;align-items:stretch;gap:8px;margin-top:6px;transition:transform .3s var(--ease-snap),opacity .3s var(--ease-snap),max-height .3s var(--ease-snap),margin .3s var(--ease-snap);max-height:72px;overflow:hidden}
 .drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
 @keyframes snapIn{0%{transform:scale(.98)}60%{transform:scale(1.008)}100%{transform:scale(1)}}
 .drow.snap .dmain{animation:snapIn .3s var(--ease-snap)}
-.dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:8px 12px;min-height:60px;background:#fff}
-.dmain.dim{border-color:#e3e3df;background:transparent;min-height:52px;padding:8px 12px}
-.daddr{font-size:20px;font-weight:700;word-break:break-all}.daddr span{color:#b9bdc2;font-weight:400}
-.dmeta{font-size:13px;color:#5b6066;margin-top:2px}
-.handle{flex:none;align-self:center;height:52px;width:52px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none;transition:transform .09s var(--ease-out)}
+.dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #16181a;border-radius:14px;padding:6px 4px 6px 8px;min-height:56px;background:#fff}
+.dmain.dim{border-color:#e3e3df;background:transparent;min-height:56px;padding:6px 4px 6px 8px}
+.daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
+.dmeta{flex:none;font-size:11px;color:#5b6066;white-space:nowrap}
+.handle{flex:none;align-self:center;height:52px;width:40px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none;transition:transform .09s var(--ease-out)}
 .handle:active{transform:scale(.94)}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:0}
 .keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
@@ -52,7 +52,7 @@
 .note.busy{animation:notePulse 1s ease-in-out infinite alternate}
 @keyframes notePulse{from{opacity:.3}to{opacity:1}}
 #picker .chips{margin-top:32px}
-.blk.ph{min-width:72px}
+.blk.ph{min-width:40px}
 .copy{font-size:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .24s var(--ease-snap)}
 .chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
@@ -73,16 +73,15 @@
 .histlabel{flex:none;font-size:13px;font-weight:700;color:#5b6066;margin:6px 2px 0}
 .histlabel span{font-size:13px;font-weight:400;color:#8a8f96;margin-left:8px}
 /* 住所ブロック: 市/町/丁目-番地をタップで個別編集 */
-.dmain{position:relative;padding-right:56px}
-.dmain.dim .blk{min-height:40px;line-height:40px;font-size:18px;padding:0 10px;border-radius:11px}
-.blk{display:inline-block;min-height:46px;line-height:46px;padding:0 14px;margin:2px 6px 2px 0;border:2px solid transparent;border-radius:14px;background:#c9ecd2;font-size:24px;font-weight:800;color:#043d1c;vertical-align:middle}
+.dmain.dim .daddr{--blkfs:18px}
+.blk{flex:none;white-space:nowrap;min-height:44px;line-height:44px;padding:0 6px;border:2px solid transparent;border-radius:12px;background:#c9ecd2;font-size:var(--blkfs);font-weight:800;color:#043d1c}
 .blk.ph{color:#7a8078;background:transparent;border:2px dashed #b9c2b9}
 .blk.on{border-color:#0e7a3e}
 .blk{transition:border-color .2s var(--ease-snap),background .2s var(--ease-snap)}
 @keyframes blkPop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
 .blk.pop{animation:blkPop .26s var(--ease-snap)}
 .flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-snap),opacity .28s var(--ease-snap)}
-.close{position:absolute;right:10px;top:14px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1;transition:transform .09s var(--ease-out)}
+.close{flex:none;width:36px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1;transition:transform .09s var(--ease-out)}
 .close:active{transform:scale(.92)}
 .steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:92%}
 .steps button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066;transition:background .22s var(--ease-snap),color .22s var(--ease-snap),transform .09s var(--ease-out)}
@@ -190,22 +189,23 @@ function ingestCases(cases){
   var age=now-c.at;
   return age>=-5*60000&&age<=2*3600000&&age<=((c.offeredMin||0)+30)*60000;
  }).sort(function(a,b){return a.at-b.at;});
- var addedFocusKey=null;
+ var addedFocusKey=null,changed=false;
  eligible.forEach(function(c){
+  if(!state.latest||state.latest.at!==c.at||state.latest.effHourly!==c.effHourly||state.latest.returnMin!==c.returnMin)changed=true;
   state.latest={effHourly:c.effHourly,returnMin:c.returnMin,at:c.at};
   if(state.seen[c.id])return;
   state.seen[c.id]=now;
   rowsForCase(c).forEach(function(r){
    if(state.done[r.key])return;
    if(state.rows.some(function(x){return x.key===r.key;}))return;
-   state.rows.push(r);
+   state.rows.push(r);changed=true;
    if(r.addr)addedFocusKey=r.key; /* ダブルはD2、シングル/追加はその欄 */
   });
  });
  /* 入力中（空欄以外を選択中）ならフォーカスを奪わない */
  var cur=activeRow();
- if(addedFocusKey&&(!cur||cur.blank||!cur.addr))setActiveByKey(addedFocusKey);
- save();render();
+ if(addedFocusKey&&(!cur||cur.blank||!cur.addr)){setActiveByKey(addedFocusKey);changed=true;}
+ if(changed){save();render();} /* 変化なしのポーリングでは再描画しない */
  return eligible.length;
 }
 
@@ -315,10 +315,13 @@ function blocksHtml(d,isActive){
   +(pa.rest?blk('num',pa.rest,false):blk('num','',true));
 }
 /* 履歴表示（固定高さエリア内、最新が上、タップで再コピー） */
-var prevHistTop=null;
+var prevHistTop=null,histSig=null;
 function renderHistory(){
  var el=document.getElementById('history');if(!el)return;
  var h=state.history||[];
+ var sig=h.map(function(x){return x.ts;}).join(',');
+ if(sig===histSig)return; /* 変化なしならDOMもリスナーもそのまま */
+ histSig=sig;
  var isNew=h.length&&prevHistTop!==null&&h[0].ts!==prevHistTop;
  prevHistTop=h.length?h[0].ts:null;
  if(!h.length){el.innerHTML='';return;}
@@ -382,6 +385,23 @@ function snapScroll(should,instant){
  }
  snapRaf=requestAnimationFrame(step);
 }
+/* 1行維持: ブロック文字幅（漢字1em/数字・-は0.55em見積り）から
+   収まるフォントサイズを決める。折り返しはしない。 */
+function fitBlocks(){
+ document.querySelectorAll('.daddr').forEach(function(el){
+  var base=el.closest('.dmain').classList.contains('dim')?18:24;
+  var em=0,ph=0,pad=8;
+  el.querySelectorAll('.blk').forEach(function(b){
+   if(b.classList.contains('ph')){ph+=40;return;}
+   pad+=12;var t=b.textContent;
+   for(var i=0;i<t.length;i++)em+=(t.charCodeAt(i)<128?0.55:1);
+  });
+  if(!em){el.style.setProperty('--blkfs',base+'px');return;}
+  var avail=el.clientWidth-ph-pad; /* gap+ブロックpadding分 */
+  var fs=Math.max(15,Math.min(base,Math.floor(avail/em)));
+  el.style.setProperty('--blkfs',fs+'px');
+ });
+}
 function render(){
  var rows=displayRows();
  if(activeIdx>=rows.length)activeIdx=rows.length-1;
@@ -412,7 +432,7 @@ function render(){
   row.innerHTML='<div class="dmain '+(i===activeIdx?'':'dim')+'">'
    +'<div class="daddr">'
    +blocksHtml(d,i===activeIdx)+'</div>'
-   +'<div class="dmeta">'+(esc(d.meta)+(i===activeIdx?' ●':'')||'&nbsp;')+'</div>'
+   +((d.meta||i===activeIdx)?'<div class="dmeta">'+esc(d.meta)+(i===activeIdx?' ●':'')+'</div>':'')
    +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
    +'</div>'
    +(rows.length>2?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
@@ -440,6 +460,7 @@ function render(){
   if(h)h.addEventListener('click',function(ev){ev.stopPropagation();swapRow(i);});
   el.appendChild(row);
  });
+ fitBlocks();
  var actKey=rows[activeIdx]?rows[activeIdx].key:null;
  var activeChanged=actKey!==prevActiveKey;
  var countChanged=rows.length!==prevRowCount;
@@ -491,6 +512,7 @@ function flyChipToBlock(chipEl,blockKind,opts){
   if(clone.parentNode)clone.parentNode.removeChild(clone);
  },dur+10);
 }
+var stepsSig=null;
 function renderSteps(mode,d){
  var pa=d&&d.addr?parseAddr(d.addr):null;
  var cityDone=!!(pa&&pa.city),townDone=!!(pa&&pa.town);
@@ -498,13 +520,20 @@ function renderSteps(mode,d){
   var on=mode===kind;
   return '<button class="'+(on?'on':done?'done':'')+'" onclick="stepTap(\''+kind+'\')">'+(done&&!on?'✓':kind==='city'?'1':kind==='town'?'2':'3')+'</button>';
  }
+ var sig=mode+'|'+cityDone+'|'+townDone;
+ if(sig===stepsSig)return;
+ stepsSig=sig;
  document.getElementById('steps').innerHTML=st('city','',cityDone)+st('town','',townDone)+st('num','',false);
 }
+var pickerSig=null;
 function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
  var mode=effMode(d);
  renderSteps(mode,d);
  var showPicker=mode==='city'||mode==='town';
+ var psig=showPicker?(mode+'|'+(pickCity?pickCity.city:'')):'';
+ if(psig===pickerSig&&showPicker)return; /* 同じチップ群は作り直さない */
+ pickerSig=psig;
  document.getElementById('keypad').style.display=showPicker?'none':'grid';
  p.className=showPicker?'show':'';
  if(!showPicker){p.innerHTML='';return;}
@@ -672,7 +701,7 @@ if(MOCK_MODE){
  if(!state.rows.length)mockMode('single');
  else{render();setNote('モック表示中（サーバー送信なし）');}
 }else{
- render();
- fetchCases();
+ render(); /* localStorageキャッシュを即表示（空白待ちにしない） */
+ fetchCases(); /* 裏で取得して更新（stale-while-revalidate） */
 }
 </script></body></html>
