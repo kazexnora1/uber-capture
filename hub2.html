@@ -50,18 +50,20 @@
 .picklabel{font-size:14px;font-weight:800;color:#5b6066;margin-top:10px}
 /* 履歴: コピー済み住所。固定高さ（約2件分）で中だけスクロール、入力欄エリアの高さは不変 */
 #history{height:52px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-bottom:1px dashed #e3e3df;margin-bottom:2px}
-.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 2px;font-size:14px;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hitem b{color:#5b6066;font-weight:600}
+.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 4px;min-height:32px;font-size:14px;touch-action:manipulation;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hitem b{color:#3d434a;font-weight:700}
+.hitem.copied{background:#c9ecd2;color:#043d1c;border-radius:8px}
+.hitem.copied b{color:#043d1c}
 .hempty{font-size:13px;color:#b9bdc2;padding:5px 2px}
 .histlabel{font-size:15px;font-weight:800;color:#16181a;margin:2px 2px 0}
 .histlabel span{font-size:13px;font-weight:400;color:#8a8f96;margin-left:8px}
 /* 住所ブロック: 市/町/丁目-番地をタップで個別編集 */
 .dmain{position:relative;padding-right:56px}
 .dmain.dim .blk{min-height:40px;line-height:40px;font-size:18px;padding:0 10px;border-radius:11px}
-.blk{display:inline-block;min-height:52px;line-height:52px;padding:0 14px;margin:2px 6px 2px 0;border:2px solid transparent;border-radius:14px;background:#dff0e2;font-size:24px;font-weight:800;color:#0b5a2e;vertical-align:middle}
+.blk{display:inline-block;min-height:52px;line-height:52px;padding:0 14px;margin:2px 6px 2px 0;border:2px solid transparent;border-radius:14px;background:#c9ecd2;font-size:24px;font-weight:800;color:#043d1c;vertical-align:middle}
 .blk.ph{color:#7a8078;background:transparent;border:2px dashed #b9c2b9}
 .blk.on{border-color:#0e7a3e}
-.flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #dddeda;border-radius:12px;font-weight:600;color:#16181a;transform-origin:top left;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out)}
+.flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out)}
 .close{position:absolute;right:10px;top:14px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1}
 .steps{display:flex;align-items:center;gap:4px;background:#e3eae3;border-radius:16px;padding:5px;margin:0 auto 4px;width:92%}
 .steps span{flex:1;text-align:center;padding:9px 0;border-radius:12px;font-size:16px;font-weight:700;color:#5b6066}
@@ -303,6 +305,8 @@ function renderHistory(){
   b.addEventListener('click',function(){
    var x=state.history[Number(b.dataset.hist)];if(!x)return;
    copyText(x.addr);toast('再コピーした：'+x.addr);
+   b.classList.add('copied');var orig=b.innerHTML;b.innerHTML='✓ コピーした <b>'+esc(x.addr)+'</b>';
+   setTimeout(function(){b.classList.remove('copied');b.innerHTML=orig;},900);
   });
  });
 }
@@ -391,12 +395,12 @@ function flyChipToBlock(chipEl,blockKind,opts){
  var to=target.getBoundingClientRect();
  var clone=document.createElement('div');
  clone.className='flyclone';clone.textContent=opts.text||target.textContent;
- clone.style.transitionDuration=dur+'ms';
+ clone.style.transition='transform '+dur+'ms var(--ease-out),opacity '+Math.round(dur*0.3)+'ms linear '+Math.round(dur*0.7)+'ms';
  clone.style.left=from.left+'px';clone.style.top=from.top+'px';
  clone.style.width=from.width+'px';clone.style.height=from.height+'px';
  clone.style.fontSize='17px';
  document.body.appendChild(clone);
- if(!opts.keepTarget)target.style.opacity='0'; /* 到着でブロック表示（テンキーは即時反映なので隠さない） */
+ if(!opts.keepTarget){target.style.transition='opacity .08s linear';target.style.opacity='0';} /* 到着でブロック表示（テンキーは即時反映なので隠さない） */
  requestAnimationFrame(function(){
   if(opts.alignEnd){ /* 番地ブロック末尾へ小さくなって飛び込む */
    var sc=0.55;
@@ -406,10 +410,10 @@ function flyChipToBlock(chipEl,blockKind,opts){
    clone.style.transform='translate('+(to.left-from.left)+'px,'+(to.top-from.top)+'px)'
     +' scale('+(to.width/from.width)+','+(to.height/from.height)+')';
   }
-  clone.style.opacity='0.9';
+  clone.style.opacity='0';
  });
+ setTimeout(function(){if(!opts.keepTarget)target.style.opacity='';},Math.round(dur*0.85));
  setTimeout(function(){
-  if(!opts.keepTarget)target.style.opacity='';
   if(clone.parentNode)clone.parentNode.removeChild(clone);
  },dur+10);
 }
