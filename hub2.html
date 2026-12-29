@@ -111,7 +111,7 @@ function loadState(){
 }
 var state=loadState();
 var activeIdx=0; /* rows+空欄の中のindex */
-var pickCity=null;
+var pickCity=null;var changeCity=false;
 var manualSeq=0;
 
 function save(){
@@ -270,7 +270,8 @@ function render(){
    var act=ev.target&&ev.target.dataset?ev.target.dataset.act:null;
    if(act==='clear'){ev.stopPropagation();clearRow(i);return;}
    if(act==='delete'){ev.stopPropagation();deleteRow(i);return;}
-   activeIdx=i;state.activeKey=d.key;pickCity=null;save();render();
+   if(i===activeIdx&&d.addr&&!d.blank){changeCity=true;pickCity=null;render();return;}
+   activeIdx=i;state.activeKey=d.key;pickCity=null;changeCity=false;save();render();
   });
   var h=row.querySelector('.handle');
   if(h)h.addEventListener('click',function(ev){ev.stopPropagation();swapRow(i);});
@@ -286,15 +287,15 @@ function render(){
 }
 function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
- var needCity=d&&(!d.addr||pickCity);
+ var needCity=d&&(!d.addr||pickCity||changeCity);
  document.getElementById('keypad').style.display=needCity?'none':'grid';
  p.className=needCity?'show':'';
- if(!needCity){p.innerHTML='';pickCity=null;return;}
+ if(!needCity){p.innerHTML='';pickCity=null;changeCity=false;return;}
  if(!pickCity){
   p.innerHTML='<div class="picklabel">市から選ぶ</div><div class="chips">'
    +CITIES.map(function(c,i){return '<button data-city="'+i+'">'+esc(c.short)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-city]').forEach(function(b){
-   b.addEventListener('click',function(){pickCity=CITIES[Number(b.dataset.city)];var m=materialize(activeIdx);m.addr=pickCity.city;save();render();});
+   b.addEventListener('click',function(){pickCity=CITIES[Number(b.dataset.city)];var m=materialize(activeIdx);m.addr=pickCity.city;changeCity=false;save();render();});
   });
  }else{
   p.innerHTML='<div class="picklabel">'+esc(pickCity.city)+' ・ 町を選ぶ</div><div class="chips">'
