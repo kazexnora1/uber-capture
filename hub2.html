@@ -1,5 +1,10 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>住所入力ハブ</title>
 <style>
+/* イージング（Bézier Easingの考え方をvanillaで。ライブラリは入れない）:
+   ease-out = Emil系の減速曲線。入場・繰り上がりなど「落ち着く」動き用。
+   ease-spring = わずかに行き過ぎる曲線。コピー成功の小さな跳ね用（行き過ぎは控えめ）。
+   ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
+:root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a}
 .wrap{max-width:430px;margin:0 auto;padding:10px 12px 340px}
 #drops{height:172px;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -7,9 +12,10 @@
 .dock .keypad{margin:0 auto 64px;width:78%}
 #picker{margin:0 auto 64px;width:92%}
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
-#picker.show{display:block}
+#picker.show{display:block;animation:pickerIn .18s var(--ease-out)}
+@keyframes pickerIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 10px;font-size:13px;color:#5b6066}
-.top b{color:#16181a;font-size:15px}
+.top b{color:#16181a;font-size:15px;font-variant-numeric:tabular-nums}
 .seg{display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:12px}
 .seg.show{display:flex}
 .seg button{flex:1;height:48px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
@@ -19,7 +25,7 @@
 .store{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;line-height:1.25;margin-top:4px}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:13px;color:#5b6066;margin-top:2px;padding-left:22px}
-.drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:10px;transition:transform .28s ease,opacity .28s ease,max-height .28s ease,margin .28s ease;max-height:140px;overflow:hidden}
+.drow{display:flex;flex-direction:row-reverse;align-items:stretch;gap:8px;margin-top:10px;transition:transform .28s var(--ease-out),opacity .28s var(--ease-out),max-height .28s var(--ease-out),margin .28s var(--ease-out);max-height:140px;overflow:hidden}
 .drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
 .dmain{flex:1;border:1.5px solid #16181a;border-radius:14px;padding:10px 12px;min-height:64px;background:#fff}
 .dmain.dim{border-color:#e3e3df;background:transparent}
@@ -28,20 +34,28 @@
 .handle{width:52px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
-.keypad button:active{background:#ececea}
+.keypad button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
+.keypad button:active{background:#ececea;transform:scale(.97)}
 .cta{display:flex;gap:8px;margin-top:8px}
-.copy{flex:3;height:72px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700}
+.copy{flex:3;height:72px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700;transition:transform .2s var(--ease-spring)}
+.copy.done{animation:copyPop .2s var(--ease-spring)}
+@keyframes copyPop{from{transform:scale(.98)}to{transform:scale(1)}}
+.copy:active{transform:scale(.97);transition-duration:.09s}
 .navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
 .note{font-size:13px;color:#5b6066;line-height:1.6;padding:2px 4px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .18s var(--ease-out)}
 .chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
-.chips button:active{background:#ececea}
+.chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
+.chips button:active{background:#ececea;transform:scale(.97)}
 .picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
 .rowact{display:flex;gap:8px;margin-top:8px}
 .rowact button{min-height:44px;padding:0 14px;font-size:14px;font-weight:600;border:1px solid #dddeda;border-radius:10px;background:#fafaf8;color:#5b6066}
 .rowact button.del{color:#c62f2f;border-color:#e8c4c4}
-.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:9;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+}
 </style></head><body><div class="wrap">
 <div class="top"><span>実効時給 <b id="topEff">--</b></span><span>戻り <span id="topRet">--</span></span></div>
 <div class="seg" id="mockSeg"><button onclick="mockMode('single')">モック:シングル</button><button onclick="mockMode('double')">モック:ダブル</button><button onclick="mockAdditional()">モック:追加</button></div>
@@ -61,7 +75,7 @@
 <div class="dock">
 <div id="picker"></div>
 <div class="keypad" id="keypad"></div>
-<div class="cta"><button class="copy" onclick="copyAddr()">住所をコピー</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME</a></div>
+<div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()">住所をコピー</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME</a></div>
 </div><div class="toast" id="toast"></div>
 <script>
 'use strict';
@@ -197,13 +211,33 @@ window.addEventListener('focus',onResume);
 setInterval(fetchCases,30000);
 
 /* 表示 */
+/* 実効時給の数字遷移（NumberFlowの考え方）。tabular-numsで桁位置固定、400ms ease-out。
+   --表示（null）は即時。reduced-motion時は即時。 */
+var effShown=null,effRaf=null;
+function setEff(v){
+ var el=document.getElementById('topEff');
+ if(v==null){effShown=null;if(effRaf)cancelAnimationFrame(effRaf);el.textContent='--';return;}
+ if(effShown===v){el.textContent='¥'+v.toLocaleString();return;}
+ var from=effShown==null?v:effShown;effShown=v;
+ if(from===v||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  el.textContent='¥'+v.toLocaleString();return;
+ }
+ if(effRaf)cancelAnimationFrame(effRaf);
+ var t0=performance.now();
+ function step(t){
+  var p=Math.min(1,(t-t0)/400);
+  var e=1-Math.pow(1-p,3); /* ease-out相当 */
+  el.textContent='¥'+Math.round(from+(v-from)*e).toLocaleString();
+  if(p<1)effRaf=requestAnimationFrame(step);
+ }
+ effRaf=requestAnimationFrame(step);
+}
 function render(){
  var rows=displayRows();
  if(activeIdx>=rows.length)activeIdx=rows.length-1;
  if(activeIdx<0)activeIdx=0;
  var latest=state.latest;
- document.getElementById('topEff').textContent=
-  latest&&latest.effHourly!=null?'¥'+Number(latest.effHourly).toLocaleString():'--';
+ setEff(latest&&latest.effHourly!=null?Number(latest.effHourly):null);
  document.getElementById('topRet').textContent=
   latest&&latest.returnMin!=null?latest.returnMin+'分':'--';
  var nb=state.rows.length;
@@ -346,10 +380,22 @@ function consumeActive(){
  if(rowEl)rowEl.classList.add('out');
  setTimeout(function(){removeRow(i,true);},300);
 }
+var copyMorphTimer=null;
+function copyMorph(){
+ var b=document.getElementById('copyBtn');if(!b)return;
+ b.textContent='✓ コピーした';
+ b.classList.remove('done');void b.offsetWidth; /* アニメーション再始動 */
+ b.classList.add('done');
+ clearTimeout(copyMorphTimer);
+ copyMorphTimer=setTimeout(function(){
+  b.textContent='住所をコピー';b.classList.remove('done');
+ },900);
+}
 function copyAddr(){
  var d=activeRow();
  if(!d||d.blank||!d.addr){toast('空欄だよ');return;}
  copyText(d.addr);
+ copyMorph();
  toast('コピーした：'+d.addr);
  consumeActive();
 }
