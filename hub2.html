@@ -36,13 +36,17 @@
 .haddr .ck{color:#0e7a3e}
 .ckbtn{flex:none;width:44px;height:44px;margin:-6px 0 -6px -6px;border:0;border-radius:12px;background:transparent;color:#0e7a3e;font-size:22px;font-weight:800;line-height:1;transition:transform .09s var(--ease-out)}
 .ckbtn:active{transform:scale(.9)}
-.drow.front .dmain{border:2px solid #0e7a3e;box-shadow:0 4px 16px rgba(14,122,62,.22)}
+/* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
+.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid #0e7a3e;border-radius:14px;box-shadow:0 4px 16px rgba(14,122,62,.22);pointer-events:none;z-index:30;transition:transform .42s var(--ease-rev)}
+#drops.hasHandle .revframe{right:48px}
+#drops.hasHandle .dmain{flex:0 0 calc(100% - 48px)}
 .haddr .hstore{font-size:12px;font-weight:400;color:#8a8f96;overflow:hidden;text-overflow:ellipsis}
 
-@keyframes snapIn{0%{transform:scale(.975)}55%{transform:scale(1.016)}100%{transform:scale(1)}}
-.drow.snap .dmain{animation:snapIn .36s var(--ease-rev)}
-.dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #16181a;border-radius:14px;padding:6px 4px 6px 8px;min-height:56px;background:#fff}
-.dmain.dim{border-color:#e3e3df;background:transparent;min-height:56px;padding:6px 4px 6px 8px}
+/* 吸着時は枠が僅かに呼吸するだけ（カードは伸縮しない） */
+@keyframes frameSnap{0%{transform:translateY(-50%) scale(1)}55%{transform:translateY(-50%) scale(1.008)}100%{transform:translateY(-50%) scale(1)}}
+.revframe.snap{animation:frameSnap .36s var(--ease-rev) .15s}
+.dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #e3e3df;border-radius:14px;padding:6px 4px 6px 8px;height:60px;background:#fff}
+.dmain.dim{border-color:#e3e3df;background:#fff;height:60px;padding:6px 4px 6px 8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
 .dmeta{flex:none;font-size:11px;color:#5b6066;white-space:nowrap}
 .handle{flex:none;align-self:center;height:52px;width:40px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none;transition:transform .09s var(--ease-out)}
@@ -390,15 +394,13 @@ function setFront(item){
  editMode=null;pickCity=null;pendingRest='';
 }
 function revTransform(off){
- var a=Math.abs(off);
- var sc=Math.max(.72,1-a*.09);
- var rx=Math.max(-62,Math.min(62,off*-30));
- return 'translateY(calc(-50% + '+(off*56)+'px)) rotateX('+rx+'deg) scale('+sc+')';
+ /* 回転・伸縮なし。間隔68px > カード高60px なので、滑る途中もカード同士が重ならない */
+ return 'translateY(calc(-50% + '+(off*68)+'px))';
 }
 function revOpacity(off){
  var a=Math.abs(off);
  if(a>3.2)return 0;
- return Math.max(.18,1-a*.34);
+ return Math.max(.15,1-a*.38);
 }
 var dragDy=0,suppressClick=false;
 var lastFrontKey=null;
@@ -425,7 +427,12 @@ function uncheckHistory(it){
 function applyRevTransforms(){
  var el=document.getElementById('drops');
  Array.prototype.forEach.call(el.children,function(ch){
-  var off=parseFloat(ch.dataset.off||'0')+dragDy/56;
+  if(ch.classList.contains('revframe')){ /* 枠は固定。ドラッグ中も僅かな呼吸（最大2px）だけ */
+   var fy=Math.max(-2,Math.min(2,dragDy*.03));
+   ch.style.transform='translateY(calc(-50% + '+fy+'px))';
+   ch.style.opacity='1';ch.style.zIndex='30';ch.style.pointerEvents='none';return;
+  }
+  var off=parseFloat(ch.dataset.off||'0')+dragDy/68;
   ch.style.transform=revTransform(off);
   ch.style.opacity=revOpacity(off);
   ch.style.zIndex=String(20-Math.round(Math.abs(off)*2));
@@ -457,6 +464,8 @@ function render(){
  var fi=revFrontIdx(items);
  revFrontKey=items[fi].key;
  var el=document.getElementById('drops');
+ el.className=rows.length>2?'hasHandle':'';
+ var frontChanged=lastFrontKey!==null&&lastFrontKey!==items[fi].key;
  var newOffsets={};
  el.innerHTML='';
  items.forEach(function(it,idx){
@@ -522,9 +531,11 @@ function render(){
   row.style.opacity=revOpacity(startOff);
   row.style.zIndex=String(20-Math.round(Math.abs(startOff)*2));
   row.style.pointerEvents=Math.abs(off)>3.2?'none':'auto';
-  if(isFront&&lastFrontKey!==null&&lastFrontKey!==it.key)row.className+=' snap';
   el.appendChild(row);
  });
+ var frame=document.createElement('div');
+ frame.className='revframe'+(frontChanged?' snap':'');
+ el.appendChild(frame); /* 固定枠はカードの上に重ねる（borderだけ。内側は透明でカードが見える） */
  prevOffsetByKey=newOffsets;
  lastFrontKey=items[fi].key;
  fitBlocks();
@@ -567,7 +578,7 @@ function render(){
   var items=revItems();var fi=revFrontIdx(items);
   /* ドラッグ中の分数位置から吸着させる（整数位置へ跳ばない） */
   prevOffsetByKey={};
-  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/56;});
+  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/68;});
   var step=dy<-28?1:dy>28?-1:0; /* 上スワイプ=次へ送る、下スワイプ=戻す */
   var ni=Math.max(0,Math.min(items.length-1,fi+step));
   if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
