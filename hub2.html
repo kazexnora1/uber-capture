@@ -29,7 +29,7 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:12px;color:#5b6066}
-.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity}
+.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
 .drow.hist .dmain{border-color:#e3e3df;background:#fafaf8}
 .drow:not(.front) .handle,.drow:not(.front) .close{visibility:hidden}
 /* 履歴の文字頭をブロック文字（padding 6px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
@@ -37,7 +37,7 @@
 /* コピー済み: チェックボックスではなく、カード左端の緑バー＋背景の緑味＋左上角の丸印。文字位置は動かない */
 .dmain.copied{background:#e2f4e8;border-color:#9fd3ae;box-shadow:inset 6px 0 0 #0e7a3e}
 .dmain.dim.copied,.drow.hist .dmain.copied{background:#e2f4e8;border-color:#9fd3ae}
-.cpbadge{position:absolute;top:-22px;left:-22px;width:44px;height:44px;border:0;padding:0;background:transparent;z-index:5;transition:transform .09s var(--ease-out)}
+.cpbadge{position:absolute;top:-22px;left:-8px;width:44px;height:44px;border:0;padding:0;background:transparent;z-index:5;transition:transform .09s var(--ease-out)} /* 丸印（左9px位置の26px円）が画面左端・#dropsのoverflowで切れないよう内側へ寄せ、円の左端はカード左端の1px内側 */
 .cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:#0e7a3e;color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
 button.cpbadge:active{transform:scale(.9)}
 /* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
@@ -397,14 +397,20 @@ function setFront(item){
  else if(item.blank){activeIdx=state.rows.length;state.activeKey='__blank';}
  editMode=null;pickCity=null;pendingRest='';
 }
+var REV_STEP=64; /* 最前面枠と上下カードの間隔（旧68pxから少し詰めた）。カード高60px以下なので滑る途中も重ならない */
 function revTransform(off){
- /* 回転・伸縮なし。間隔68px > カード高60px なので、滑る途中もカード同士が重ならない */
- return 'translateY(calc(-50% + '+(off*68)+'px))';
+ /* リボルバー遠近感: 最前面から離れるほど小さく・僅かに傾く（上のカードは上辺が奥、下は下辺が奥）。
+    縮小は左端基準（.drowのtransform-origin:0 50%）なので文字頭のx位置は揃ったまま。
+    固定枠へ入るにつれて等倍・水平に戻ってすぽっと収まる。 */
+ var a=Math.min(Math.abs(off),3);
+ var scale=1-a*.055;
+ var tilt=Math.max(-2.5,Math.min(2.5,-off))*8;
+ return 'translateY(calc(-50% + '+(off*REV_STEP)+'px)) rotateX('+tilt+'deg) scale('+scale+')';
 }
 function revOpacity(off){
  var a=Math.abs(off);
  if(a>3.2)return 0;
- return Math.max(.15,1-a*.38);
+ return Math.max(.18,1-a*.32);
 }
 var dragDy=0,suppressClick=false;
 var lastFrontKey=null;
@@ -436,7 +442,7 @@ function applyRevTransforms(){
    ch.style.transform='translateY(calc(-50% + '+fy+'px))';
    ch.style.opacity='1';ch.style.zIndex='30';ch.style.pointerEvents='none';return;
   }
-  var off=parseFloat(ch.dataset.off||'0')+dragDy/68;
+  var off=parseFloat(ch.dataset.off||'0')+dragDy/REV_STEP;
   ch.style.transform=revTransform(off);
   ch.style.opacity=revOpacity(off);
   ch.style.zIndex=String(20-Math.round(Math.abs(off)*2));
@@ -583,7 +589,7 @@ function render(){
   var items=revItems();var fi=revFrontIdx(items);
   /* ドラッグ中の分数位置から吸着させる（整数位置へ跳ばない） */
   prevOffsetByKey={};
-  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/68;});
+  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/REV_STEP;});
   var step=dy<-28?1:dy>28?-1:0; /* 上スワイプ=次へ送る、下スワイプ=戻す */
   var ni=Math.max(0,Math.min(items.length-1,fi+step));
   if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
