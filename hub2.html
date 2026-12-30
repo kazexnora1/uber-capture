@@ -7,10 +7,10 @@
 :root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a;overflow:hidden}
 .wrap{max-width:430px;margin:0 auto;padding:4px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
-#drops{flex:1;min-height:190px;overflow-y:auto;-webkit-overflow-scrolling:touch;position:relative}
+#drops{flex:1;min-height:190px;overflow:hidden;position:relative;perspective:720px;touch-action:none}
 .dock{flex:none;border-top:1px solid #dddeda;padding-top:6px}
 .dock .keypad{margin:0 auto 32px;width:78%}
-#picker{margin:0 auto 32px;width:92%}
+#picker{margin:0 auto 32px;width:78%}
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
 #picker.show{display:block;animation:pickerIn .24s var(--ease-snap)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
@@ -27,8 +27,13 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:12px;color:#5b6066}
-.drow{display:flex;flex-direction:row;align-items:stretch;gap:8px;margin-top:6px;transition:transform .3s var(--ease-snap),opacity .3s var(--ease-snap),max-height .3s var(--ease-snap),margin .3s var(--ease-snap);max-height:72px;overflow:hidden}
-.drow.out{transform:translateY(-28px);opacity:0;max-height:0;margin-top:0}
+.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transition:transform .38s var(--ease-snap),opacity .38s var(--ease-snap);will-change:transform,opacity}
+.drow.hist .dmain{border-color:#e3e3df;background:#fafaf8}
+.drow:not(.front) .handle,.drow:not(.front) .close{visibility:hidden}
+.haddr{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
+.haddr .ck{color:#0e7a3e}
+.haddr .hstore{font-size:12px;font-weight:400;color:#8a8f96;overflow:hidden;text-overflow:ellipsis}
+
 @keyframes snapIn{0%{transform:scale(.98)}60%{transform:scale(1.008)}100%{transform:scale(1)}}
 .drow.snap .dmain{animation:snapIn .3s var(--ease-snap)}
 .dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #16181a;border-radius:14px;padding:6px 4px 6px 8px;min-height:56px;background:#fff}
@@ -55,7 +60,7 @@
 .blk.ph{min-width:40px}
 .copy{font-size:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .24s var(--ease-snap)}
-.chips button{min-height:52px;padding:0 16px;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
+.chips button{min-height:52px;padding:0 12px;max-width:100%;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
 .chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
 .chips button:active{background:#ececea;transform:scale(.97)}
 .picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
@@ -83,7 +88,7 @@
 .flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-snap),opacity .28s var(--ease-snap)}
 .close{flex:none;width:36px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1;transition:transform .09s var(--ease-out)}
 .close:active{transform:scale(.92)}
-.steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:92%}
+.steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:78%}
 .steps button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066;transition:background .22s var(--ease-snap),color .22s var(--ease-snap),transform .09s var(--ease-out)}
 .steps button:active{transform:scale(.97)}
 .steps button.on{background:#fff;color:#16181a;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -94,12 +99,11 @@
  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style></head><body><div class="wrap">
-<div class="top"><b id="topEff">¥--</b><span id="autoBadge">○</span><span id="topRet">↩ --</span></div>
+<div class="top"><b id="topEff">¥--</b><span id="autoBadge">○</span><span class="note busy" id="statusNote">●</span><span id="topRet">↩ --</span></div>
 <div class="seg" id="mockSeg"><button onclick="mockMode('single')">1</button><button onclick="mockMode('double')">×2</button><button onclick="mockAdditional()">+</button></div>
 
 <div class="card pick"><div id="stores"></div></div>
 
-<div class="histrow"><div id="history"></div><span class="note busy" id="statusNote">●</span></div>
 <div id="drops"></div>
 <div class="dock">
 <div class="steps" id="steps"></div>
@@ -143,7 +147,9 @@ var state=loadState();
 var activeIdx=0; /* rows+空欄の中のindex */
 var pickCity=null;var editMode=null;var pendingRest=''; /* editMode: 'city'|'town'|'num'|null(自動) */
 var manualSeq=0;
-var blkPopNext=false; /* 次のrenderで編集ブロックをぷるんとさせる */
+var blkPopNext=false;
+var revFrontKey=null; /* リボルバー最前面のkey（履歴は'h:'+key、欄はrow.key、空欄は__blank） */
+var prevOffsetByKey={}; /* 次のrenderで編集ブロックをぷるんとさせる */
 
 function save(){
  var cut=Date.now()-24*3600000;
@@ -190,6 +196,7 @@ function ingestCases(cases){
   return age>=-5*60000&&age<=2*3600000&&age<=((c.offeredMin||0)+30)*60000;
  }).sort(function(a,b){return a.at-b.at;});
  var addedFocusKey=null,changed=false;
+ var curBefore=activeRow(); /* 追加前の選択欄で判定（追加後は新欄自体を指してしまう） */
  eligible.forEach(function(c){
   if(!state.latest||state.latest.at!==c.at||state.latest.effHourly!==c.effHourly||state.latest.returnMin!==c.returnMin)changed=true;
   state.latest={effHourly:c.effHourly,returnMin:c.returnMin,at:c.at};
@@ -203,8 +210,7 @@ function ingestCases(cases){
   });
  });
  /* 入力中（空欄以外を選択中）ならフォーカスを奪わない */
- var cur=activeRow();
- if(addedFocusKey&&(!cur||cur.blank||!cur.addr)){setActiveByKey(addedFocusKey);changed=true;}
+ if(addedFocusKey&&(!curBefore||curBefore.blank||!curBefore.addr)){setActiveByKey(addedFocusKey);revFrontKey=addedFocusKey;changed=true;}
  if(changed){save();render();} /* 変化なしのポーリングでは再描画しない */
  return eligible.length;
 }
@@ -293,6 +299,10 @@ function effMode(d){
  return 'num';
 }
 function stepTap(kind){
+ var f=frontItem();
+ if(f&&f.hist){ /* 履歴表示中は現在の欄へ戻る */
+  var r=displayRows();revFrontKey=r[Math.min(activeIdx,r.length-1)].key;render();return;
+ }
  var d=activeRow();var pa=d&&d.addr?parseAddr(d.addr):null;
  if(kind==='city'){editMode='city';pickCity=null;pendingRest=pa?pa.rest:'';}
  else if(kind==='town'){
@@ -314,39 +324,12 @@ function blocksHtml(d,isActive){
   +(pa.town?blk('town',pa.town,false):blk('town','',true))
   +(pa.rest?blk('num',pa.rest,false):blk('num','',true));
 }
-/* 履歴表示（固定高さエリア内、最新が上、タップで再コピー） */
-var prevHistTop=null,histSig=null;
-function renderHistory(){
- var el=document.getElementById('history');if(!el)return;
- var h=state.history||[];
- var sig=h.map(function(x){return x.ts;}).join(',');
- if(sig===histSig)return; /* 変化なしならDOMもリスナーもそのまま */
- histSig=sig;
- var isNew=h.length&&prevHistTop!==null&&h[0].ts!==prevHistTop;
- prevHistTop=h.length?h[0].ts:null;
- if(!h.length){el.innerHTML='';return;}
- el.innerHTML=h.map(function(x,i){
-  return '<button class="hitem'+(i===0&&isNew?' new':'')+'" data-hist="'+i+'">✓ <b>'+esc(x.addr)+'</b>'
-   +(x.store?' '+esc(x.store):'')+'</button>';
- }).join('');
- el.querySelectorAll('[data-hist]').forEach(function(b){
-  b.addEventListener('click',function(){
-   var x=state.history[Number(b.dataset.hist)];if(!x)return;
-   copyText(x.addr);toast('✓');
-   b.classList.add('copied');var orig=b.innerHTML;b.innerHTML='✓ <b>'+esc(x.addr)+'</b>';
-   setTimeout(function(){b.classList.remove('copied');b.innerHTML=orig;},900);
-  });
- });
-}
 function pushHistory(d){
  state.history=state.history||[];
- state.history.unshift({addr:d.addr,store:d.store||'',ts:Date.now()});
+ state.history.unshift({addr:d.addr,store:d.store||'',ts:Date.now(),key:d.key});
  state.history=state.history.slice(0,20);
- save();renderHistory();
+ save();
 }
-/* 欄切り替えの吸着: 入力中の欄が外枠(#drops)内に完全に収まる位置へ
-   スプリング感のあるイージングでスクロールする。テンキー・コピーは不動。 */
-var prevActiveKey=null,prevRowCount=-1,snapRaf=null,snapNext=false;
 function bezierEase(x1,y1,x2,y2){
  return function(x){
   var t=x;
@@ -360,31 +343,6 @@ function bezierEase(x1,y1,x2,y2){
  };
 }
 var snapEase=bezierEase(.34,1.3,.64,1);
-function snapScroll(should,instant){
- if(!should)return;
- var el=document.getElementById('drops');
- var rowEl=el.children[activeIdx];
- if(!rowEl)return;
- var top=rowEl.offsetTop-6;
- var bottom=rowEl.offsetTop+rowEl.offsetHeight+2;
- var viewH=el.clientHeight,cur=el.scrollTop,target=null;
- if(bottom-top>viewH||top<cur)target=top;
- else if(bottom>cur+viewH)target=bottom-viewH;
- if(target===null)return; /* 既に枠内に収まっている */
- target=Math.max(0,Math.min(target,el.scrollHeight-viewH));
- if(snapRaf)cancelAnimationFrame(snapRaf);
- if(instant||Math.abs(target-cur)<1
-    ||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-  el.scrollTop=target;return;
- }
- var t0=performance.now();
- function step(t){
-  var pr=Math.min(1,(t-t0)/300);
-  el.scrollTop=cur+(target-cur)*snapEase(pr); /* 行き過ぎてから収まる=プルン */
-  if(pr<1)snapRaf=requestAnimationFrame(step);
- }
- snapRaf=requestAnimationFrame(step);
-}
 /* 1行維持: ブロック文字幅（漢字1em/数字・-は0.55em見積り）から
    収まるフォントサイズを決める。折り返しはしない。 */
 function fitBlocks(){
@@ -402,6 +360,52 @@ function fitBlocks(){
   el.style.setProperty('--blkfs',fs+'px');
  });
 }
+/* リボルバー: 履歴（過去・上）＋欄＋空欄（未来・下）を1つの円筒リストとして表示。
+   最前面（front）が大きくはっきり、上下はrotateX+scale+opacityで曲面っぽく薄く小さく。
+   コピー済みは上へ回ってスクロールアウトし、スワイプ/タップで回して戻せる。 */
+function revItems(){
+ var items=[];
+ var h=(state.history||[]).slice().reverse(); /* 古い順に上へ、最新が最前面のすぐ上 */
+ h.forEach(function(x){items.push({key:'h:'+(x.key||x.ts),hist:true,addr:x.addr,store:x.store||'',ts:x.ts});});
+ state.rows.forEach(function(r,i){items.push({key:r.key,row:r,rowIdx:i,addr:r.addr,store:r.store||''});});
+ items.push({key:'__blank',blank:true,addr:'',store:''});
+ return items;
+}
+function revFrontIdx(items){
+ for(var i=0;i<items.length;i++)if(items[i].key===revFrontKey)return i;
+ var r=displayRows();var ak=r[Math.min(activeIdx,r.length-1)].key;
+ for(var j=0;j<items.length;j++)if(items[j].key===ak)return j;
+ return items.length-1;
+}
+function frontItem(){var items=revItems();return items[revFrontIdx(items)];}
+function setFront(item){
+ revFrontKey=item.key;
+ if(item.row){activeIdx=item.rowIdx;state.activeKey=item.key;}
+ else if(item.blank){activeIdx=state.rows.length;state.activeKey='__blank';}
+ editMode=null;pickCity=null;pendingRest='';
+}
+function revTransform(off){
+ var a=Math.abs(off);
+ var sc=Math.max(.72,1-a*.09);
+ var rx=Math.max(-62,Math.min(62,off*-30));
+ return 'translateY(calc(-50% + '+(off*56)+'px)) rotateX('+rx+'deg) scale('+sc+')';
+}
+function revOpacity(off){
+ var a=Math.abs(off);
+ if(a>3.2)return 0;
+ return Math.max(.18,1-a*.34);
+}
+var dragDy=0,suppressClick=false;
+function applyRevTransforms(){
+ var el=document.getElementById('drops');
+ Array.prototype.forEach.call(el.children,function(ch){
+  var off=parseFloat(ch.dataset.off||'0')+dragDy/56;
+  ch.style.transform=revTransform(off);
+  ch.style.opacity=revOpacity(off);
+  ch.style.zIndex=String(20-Math.round(Math.abs(off)*2));
+  ch.style.pointerEvents=Math.abs(off)>3.2?'none':'auto';
+ });
+}
 function render(){
  var rows=displayRows();
  if(activeIdx>=rows.length)activeIdx=rows.length-1;
@@ -414,7 +418,6 @@ function render(){
  var badge=document.getElementById('autoBadge');
  badge.textContent=nb===0?'○':'●'.repeat(Math.min(nb,5));
  badge.style.color=nb===0?'#b9bdc2':'#0e7a3e';
- /* ピック店名（欄が残っている案件の店、重複なし・古い順） */
  var seenStore={},storesHtml='';
  state.rows.forEach(function(r){
   if(!r.store||seenStore[r.caseId])return;
@@ -423,25 +426,48 @@ function render(){
    +'<span class="sub">'+(r.price!=null?'¥'+esc(r.price):'')+(r.offeredMin?' '+esc(r.offeredMin)+'′':'')
    +((r.kind==='d1'||r.kind==='d2')?' ×2':r.kind==='additional'?' +':'')+'</span></span>';
  });
- document.getElementById('stores').innerHTML=
-  storesHtml;
- renderHistory();
- var el=document.getElementById('drops');el.innerHTML='';
- rows.forEach(function(d,i){
-  var row=document.createElement('div');row.className='drow';row.dataset.key=d.key;
-  row.innerHTML='<div class="dmain '+(i===activeIdx?'':'dim')+'">'
-   +'<div class="daddr">'
-   +blocksHtml(d,i===activeIdx)+'</div>'
-   +((d.meta||i===activeIdx)?'<div class="dmeta">'+esc(d.meta)+(i===activeIdx?' ●':'')+'</div>':'')
-   +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
-   +'</div>'
-   +(rows.length>2?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
+ document.getElementById('stores').innerHTML=storesHtml;
+ var items=revItems();
+ var fi=revFrontIdx(items);
+ revFrontKey=items[fi].key;
+ var el=document.getElementById('drops');
+ var newOffsets={};
+ el.innerHTML='';
+ items.forEach(function(it,idx){
+  var off=idx-fi;
+  newOffsets[it.key]=off;
+  var isFront=idx===fi;
+  var row=document.createElement('div');
+  row.className='drow'+(it.hist?' hist':'')+(isFront?' front':'');
+  row.dataset.key=it.key;row.dataset.off=off;
+  if(it.hist){
+   row.innerHTML='<div class="dmain'+(isFront?'':' dim')+'"><div class="haddr"><span class="ck">✓</span><span>'+esc(it.addr)+'</span>'
+    +(it.store?'<span class="hstore">'+esc(it.store)+'</span>':'')+'</div></div>';
+  }else{
+   var d=it.blank?{key:'__blank',kind:'blank',addr:'',meta:'',blank:true}:it.row;
+   var i=it.blank?state.rows.length:it.rowIdx;
+   row.innerHTML='<div class="dmain '+(isFront?'':'dim')+'">'
+    +'<div class="daddr">'+blocksHtml(d,isFront)+'</div>'
+    +((d.meta||isFront)?'<div class="dmeta">'+esc(d.meta)+(isFront?' ●':'')+'</div>':'')
+    +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
+    +'</div>'
+    +(rows.length>2&&!it.blank?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
+   var h=row.querySelector('.handle');
+   if(h)h.addEventListener('click',function(ev){ev.stopPropagation();if(!suppressClick)swapRow(i);});
+  }
   row.querySelector('.dmain').addEventListener('click',function(ev){
+   if(suppressClick)return;
+   if(!isFront){ /* 上下の欄タップでリボルバーを回す */
+    setFront(it);blkPopNext=true;save();render();return;
+   }
+   if(it.hist)return; /* 履歴最前面はコピーボタンで再コピー */
+   var d=it.blank?{blank:true,addr:''}:it.row;
+   var i=it.blank?state.rows.length:it.rowIdx;
    var t=ev.target;
    var actEl=t.closest?t.closest('[data-act]'):null;
    if(actEl&&actEl.dataset.act==='close'){ev.stopPropagation();deleteRow(i);return;}
    var blkEl=t.closest?t.closest('[data-block]'):null;
-   activeIdx=i;state.activeKey=d.key;
+   activeIdx=i;state.activeKey=it.key;
    if(blkEl&&!d.blank){
     var kind=blkEl.dataset.block;
     var pa=parseAddr(d.addr);
@@ -450,32 +476,62 @@ function render(){
      if(pa&&pa.cityObj){editMode='town';pickCity=pa.cityObj;pendingRest=pa.rest;}
      else{editMode='city';pickCity=null;pendingRest='';}
     }else{editMode='num';pickCity=null;}
-   }else if(i!==activeIdx||!blkEl){
-    /* 欄タップで選択。ブロック以外の場所なら編集モードは自動判定に戻す */
-    if(!blkEl){editMode=null;pickCity=null;pendingRest='';}
-   }
+   }else if(!blkEl){editMode=null;pickCity=null;pendingRest='';}
    blkPopNext=true;save();render();
   });
-  var h=row.querySelector('.handle');
-  if(h)h.addEventListener('click',function(ev){ev.stopPropagation();swapRow(i);});
+  /* 前回位置から回転してくる（コピーで上へ回る動き） */
+  var prev=prevOffsetByKey[it.key];
+  if(prev!==undefined&&prev!==off&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   row.style.transition='none';
+   row.style.transform=revTransform(prev);
+   row.style.opacity=revOpacity(prev);
+  }
   el.appendChild(row);
  });
+ prevOffsetByKey=newOffsets;
  fitBlocks();
- var actKey=rows[activeIdx]?rows[activeIdx].key:null;
- var activeChanged=actKey!==prevActiveKey;
- var countChanged=rows.length!==prevRowCount;
- if(activeChanged&&prevActiveKey!==null&&el.children[activeIdx])
-  el.children[activeIdx].classList.add('snap');
- snapScroll(activeChanged||countChanged||snapNext,prevActiveKey===null);
- prevActiveKey=actKey;prevRowCount=rows.length;snapNext=false;blkPopNext=false;
- var act=activeRow();
+ requestAnimationFrame(function(){
+  Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='';});
+  dragDy=0;applyRevTransforms();
+ });
+ blkPopNext=false;
+ var f=items[fi];
  var navi=document.getElementById('naviBtn');
- navi.href=act&&act.addr
+ navi.href=f&&f.addr
   ?('shortcuts://run-shortcut?name='+encodeURIComponent('ナビタイムコピー')
-    +'&input=text&text='+encodeURIComponent(act.addr))
+    +'&input=text&text='+encodeURIComponent(f.addr))
   :'#';
  renderPicker();
 }
+/* 上下スワイプでリボルバーを回す（入力欄エリア内のみ。テンキー・ピッカーとは干渉しない） */
+(function(){
+ var el=document.getElementById('drops');
+ var startY=null,moved=false;
+ el.addEventListener('touchstart',function(e){
+  startY=e.touches[0].clientY;moved=false;
+ },{passive:true});
+ el.addEventListener('touchmove',function(e){
+  if(startY===null)return;
+  dragDy=e.touches[0].clientY-startY;
+  if(Math.abs(dragDy)>8)moved=true;
+  if(moved){
+   Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='none';});
+   applyRevTransforms();
+  }
+ },{passive:true});
+ el.addEventListener('touchend',function(){
+  if(startY===null)return;
+  var dy=dragDy;startY=null;dragDy=0;
+  Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='';});
+  if(!moved)return;
+  suppressClick=true;setTimeout(function(){suppressClick=false;},350);
+  var items=revItems();var fi=revFrontIdx(items);
+  var step=dy<-40?1:dy>40?-1:0; /* 上スワイプ=次へ送る、下スワイプ=戻す */
+  var ni=Math.max(0,Math.min(items.length-1,fi+step));
+  if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
+  render(); /* スプリング吸着でピタッと止まる */
+ });
+})();
 /* FLIP: 選んだ市・町チップのクローンを入力欄の該当ブロック位置へ飛ばす。
    レイアウトは動かさない（fixedクローン＋transformのみ）。280ms、reduced-motionでは無効。 */
 function flyChipToBlock(chipEl,blockKind,opts){
@@ -483,8 +539,7 @@ function flyChipToBlock(chipEl,blockKind,opts){
  if(!chipEl)return;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  var from=chipEl.getBoundingClientRect();
- var rows=document.querySelectorAll('.drow');
- var rowEl=rows[Math.min(activeIdx,rows.length-1)];
+ var rowEl=document.querySelector('.drow.front');
  var target=rowEl?rowEl.querySelector('[data-block="'+blockKind+'"]'):null;
  if(!target)return;
  var to=target.getBoundingClientRect();
@@ -528,7 +583,8 @@ function renderSteps(mode,d){
 var pickerSig=null;
 function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
- var mode=effMode(d);
+ var f=frontItem();
+ var mode=f&&f.hist?'num':effMode(d);
  renderSteps(mode,d);
  var showPicker=mode==='city'||mode==='town';
  var psig=showPicker?(mode+'|'+(pickCity?pickCity.city:'')):'';
@@ -576,8 +632,10 @@ function removeRow(i,markDone){
  var d=state.rows[i];if(!d)return;
  if(markDone)state.done[d.key]=Date.now();
  state.rows.splice(i,1);
- /* 次の欄を入力中に。残りが前だけならそちら（ダブルのD1等）、無ければ空欄 */
+ /* 次の欄が最前面に来る。残りが前だけならそちら（ダブルのD1等）、無ければ空欄 */
  if(activeIdx>=state.rows.length)activeIdx=state.rows.length?state.rows.length-1:0;
+ var r=displayRows();
+ revFrontKey=r[Math.min(activeIdx,r.length-1)].key;
  save();render();
 }
 function deleteRow(i){editMode=null;pickCity=null;pendingRest='';removeRow(i,true);toast('×');}
@@ -587,7 +645,7 @@ function swapRow(i){
  if(j<0||j>=rows.length)return;
  if(rows[i].blank||rows[j].blank){toast('—');return;}
  var tmp=state.rows[i];state.rows[i]=state.rows[j];state.rows[j]=tmp;
- activeIdx=j;state.activeKey=state.rows[j].key;snapNext=true;save();render();
+ activeIdx=j;state.activeKey=state.rows[j].key;revFrontKey=state.rows[j].key;save();render();
  toast('⇅');
 }
 
@@ -597,6 +655,8 @@ var kp=document.getElementById('keypad');
 keys.forEach(function(k){
  var b=document.createElement('button');b.textContent=k;
  b.addEventListener('click',function(){
+  var f=frontItem();
+  if(f&&f.hist){var r=displayRows();revFrontKey=r[Math.min(activeIdx,r.length-1)].key;render();return;}
   var d=activeRow();
   if(k==='⌫'){
    if(d.blank||!d.addr)return;
@@ -629,9 +689,7 @@ function copyText(t){
 function consumeActive(){
  var i=activeIdx;var d=state.rows[i];if(!d)return;
  editMode=null;pickCity=null;pendingRest='';
- var rowEl=document.querySelector('.drow[data-key="'+CSS.escape(d.key)+'"]');
- if(rowEl)rowEl.classList.add('out');
- setTimeout(function(){removeRow(i,true);},300);
+ removeRow(i,true); /* 履歴へ移った同じ欄が上へ回転し、次が最前面に来る */
 }
 var copyMorphTimer=null;
 function copyMorph(){
@@ -645,6 +703,8 @@ function copyMorph(){
  },900);
 }
 function copyAddr(){
+ var f=frontItem();
+ if(f&&f.hist){copyText(f.addr);copyMorph();toast('✓');return;} /* 履歴最前面は再コピー */
  var d=activeRow();
  if(!d||d.blank||!d.addr){toast('∅');return;}
  copyText(d.addr);
@@ -654,6 +714,8 @@ function copyAddr(){
  consumeActive();
 }
 function naviTap(ev){
+ var f=frontItem();
+ if(f&&f.hist){copyText(f.addr);toast('↗');return;} /* 履歴最前面は再送のみ */
  var d=activeRow();
  if(!d||d.blank||!d.addr){ev.preventDefault();toast('∅');return;}
  /* hrefのショートカット起動は止めない。コピーは保険、欄は少し遅れて畳む */
@@ -661,8 +723,10 @@ function naviTap(ev){
  pushHistory(d);
  toast('↗');
  editMode=null;pickCity=null;pendingRest='';
- var i=activeIdx;
- setTimeout(function(){removeRow(i,true);},700);
+ var key=d.key;
+ setTimeout(function(){
+  for(var i=0;i<state.rows.length;i++)if(state.rows[i].key===key){removeRow(i,true);return;}
+ },700);
 }
 var tt;
 function toast(s){
@@ -685,7 +749,7 @@ function mockCase(kind){
 }
 function mockMode(kind){
  state={rows:[],done:{},seen:{},activeKey:null,latest:null,history:[]};
- activeIdx=0;pickCity=null;editMode=null;pendingRest='';
+ activeIdx=0;pickCity=null;editMode=null;pendingRest='';revFrontKey=null;prevOffsetByKey={};
  ingestCases([mockCase(kind)]);
  setNote('モック表示中（サーバー送信なし）');
 }
