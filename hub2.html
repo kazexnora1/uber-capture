@@ -582,7 +582,7 @@ function flyChipToBlock(chipEl,blockKind,opts){
  opts=opts||{};var dur=opts.dur||280;
  if(!chipEl)return;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- var from=chipEl.getBoundingClientRect();
+ var from=opts.fromRect||chipEl.getBoundingClientRect(); /* 切替で旧チップが消えた後でも元の位置から飛ぶ（0矩形で巨大化して重ならない） */
  var rowEl=document.querySelector('.drow.front');
  var target=rowEl?rowEl.querySelector('[data-block="'+blockKind+'"]'):null;
  if(!target)return;
@@ -637,14 +637,17 @@ function renderPicker(){
  document.getElementById('keypad').style.display=showPicker?'none':'grid';
  p.className=showPicker?'show':'';
  if(!showPicker){p.innerHTML='';return;}
+ /* 市→町などの切替時は旧チップを消してから新チップを出す（重なり表示なし） */
+ p.innerHTML='';void p.offsetHeight;
  if(mode==='city'){
   p.innerHTML='<div class="chips">'
    +CITIES.map(function(c,i){return '<button data-city="'+i+'">'+esc(c.short)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-city]').forEach(function(b){
    b.addEventListener('click',function(){
+    var fr=b.getBoundingClientRect(); /* renderで旧チップが消える前に位置を取る */
     pickCity=CITIES[Number(b.dataset.city)];
     var m=materialize(activeIdx);m.addr=pickCity.city; /* 市はすぐ欄に入る。番地はpendingRestに保持 */
-    editMode='town';blkPopNext=true;save();render();flyChipToBlock(b,'city');
+    editMode='town';blkPopNext=true;save();render();flyChipToBlock(b,'city',{fromRect:fr});
    });
   });
  }else{
@@ -654,7 +657,7 @@ function renderPicker(){
   p.innerHTML='<div class="chips">'
    +pickCity.towns.map(function(t){return '<button data-town="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div>';
   p.querySelectorAll('[data-town]').forEach(function(b){
-   b.addEventListener('click',function(){chooseTown(b.dataset.town);flyChipToBlock(b,'town');});
+   b.addEventListener('click',function(){var fr=b.getBoundingClientRect();chooseTown(b.dataset.town);flyChipToBlock(b,'town',{fromRect:fr});});
   });
  }
 }
@@ -664,6 +667,10 @@ function materialize(i){
  if(d.blank){
   d={key:'manual-'+Date.now()+'-'+(++manualSeq),caseId:null,kind:'manual',addr:'',meta:'',store:''};
   state.rows.push(d);activeIdx=state.rows.length-1;state.activeKey=d.key;
+  /* 入力し始めた欄が最前面（緑枠）になる。新しい空欄はその下（次）へ回る。
+     位置は空欄だった場所から引き継いで連続に動かす。 */
+  if(prevOffsetByKey['__blank']!==undefined)prevOffsetByKey[d.key]=prevOffsetByKey['__blank'];
+  revFrontKey=d.key;
  }
  return state.rows[activeIdx];
 }
