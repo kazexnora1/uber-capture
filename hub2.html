@@ -215,7 +215,7 @@ function ingestCases(cases){
   });
  });
  /* 入力中（空欄以外を選択中）ならフォーカスを奪わない */
- if(addedFocusKey&&(!curBefore||curBefore.blank||!curBefore.addr)){setActiveByKey(addedFocusKey);revFrontKey=addedFocusKey;changed=true;}
+ if(addedFocusKey&&(!curBefore||curBefore.blank||!curBefore.addr||isCopied(curBefore))){setActiveByKey(addedFocusKey);revFrontKey=addedFocusKey;changed=true;} /* コピー済み欄が最前面でも新案件を最前面に（入力中は奪わない） */
  if(changed){save();render();} /* 変化なしのポーリングでは再描画しない */
  return eligible.length;
 }
@@ -327,8 +327,9 @@ function blocksHtml(d,isActive){
   +(pa.town?blk('town',pa.town,false):blk('town','',true))
   +(pa.rest?blk('num',pa.rest,false):blk('num','',true));
 }
+function isCopied(d){return !!(d&&d.copiedAddr&&d.copiedAddr===d.addr);}
 function pushHistory(d){
- state.history=state.history||[];
+ state.history=(state.history||[]).filter(function(h){return h.key!==d.key;}); /* 再コピーで履歴を重複させない */
  state.history.unshift({addr:d.addr,store:d.store||'',ts:Date.now(),key:d.key});
  state.history=state.history.slice(0,20);
  save();
@@ -368,7 +369,8 @@ function fitBlocks(){
    コピー済みは上へ回ってスクロールアウトし、スワイプ/タップで回して戻せる。 */
 function revItems(){
  var items=[];
- var h=(state.history||[]).slice().reverse(); /* 古い順に上へ、最新が最前面のすぐ上 */
+ var rowKeys={};state.rows.forEach(function(r){rowKeys[r.key]=true;});
+ var h=(state.history||[]).filter(function(x){return !rowKeys[x.key];}).slice().reverse(); /* 欄が残っている間は履歴側を出さない（コピー後も欄が最前面に残るため二重表示防止）。古い順に上へ */
  h.forEach(function(x){items.push({key:'h:'+(x.key||x.ts),hist:true,addr:x.addr,store:x.store||'',ts:x.ts});});
  state.rows.forEach(function(r,i){items.push({key:r.key,row:r,rowIdx:i,addr:r.addr,store:r.store||''});});
  items.push({key:'__blank',blank:true,addr:'',store:''});
@@ -473,6 +475,7 @@ function render(){
    var d=it.blank?{key:'__blank',kind:'blank',addr:'',meta:'',blank:true}:it.row;
    var i=it.blank?state.rows.length:it.rowIdx;
    row.innerHTML='<div class="dmain '+(isFront?'':'dim')+'">'
+    +(isCopied(d)?(isFront?'<button class="ckbtn" data-act="uncheckrow" aria-label="✓を外して編集">✓</button>':'<span class="ck" style="color:#0e7a3e;font-weight:800">✓</span>'):'')
     +'<div class="daddr">'+blocksHtml(d,isFront)+'</div>'
     +((d.meta||isFront)?'<div class="dmeta">'+esc(d.meta)+(isFront?' ●':'')+'</div>':'')
     +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
@@ -496,6 +499,7 @@ function render(){
    var t=ev.target;
    var actEl=t.closest?t.closest('[data-act]'):null;
    if(actEl&&actEl.dataset.act==='close'){ev.stopPropagation();deleteRow(i);return;}
+   if(actEl&&actEl.dataset.act==='uncheckrow'){ev.stopPropagation();if(it.row){delete it.row.copiedAddr;save();render();}return;} /* ✓を外すと編集状態に戻る（欄はそのまま） */
    var blkEl=t.closest?t.closest('[data-block]'):null;
    activeIdx=i;state.activeKey=it.key;
    if(blkEl&&!d.blank){
@@ -724,7 +728,8 @@ keys.forEach(function(k){
  kp.appendChild(b);
 });
 
-/* コピー/NAVITIME: 使った欄は上へ抜けて消える */
+/* コピー/NAVITIME: 欄は消えず最前面に残り、✓付きコピー済み状態になる。
+   次へ進む時はリボルバーを回す／上下欄タップ。編集すると✓は自動で外れる（copiedAddr不一致）。 */
 function copyText(t){
  function fallback(){
   var ta=document.createElement('textarea');ta.value=t;
@@ -737,10 +742,11 @@ function copyText(t){
   navigator.clipboard.writeText(t).catch(fallback);
  }else fallback();
 }
-function consumeActive(){
- var i=activeIdx;var d=state.rows[i];if(!d)return;
- editMode=null;pickCity=null;pendingRest='';
- removeRow(i,true); /* 履歴へ移った同じ欄が上へ回転し、次が最前面に来る */
+function markCopied(d){
+ d.copiedAddr=d.addr; /* ✓表示はこの住所の間だけ。編集で住所が変われば自動で外れる */
+ state.done[d.key]=Date.now(); /* サーバー再取得で同じ欄を二重に作らない */
+ revFrontKey=d.key; /* 最前面のまま */
+ save();render();
 }
 var copyMorphTimer=null;
 function copyMorph(){
@@ -762,22 +768,18 @@ function copyAddr(){
  copyMorph();
  pushHistory(d);
  toast('✓');
- consumeActive();
+ markCopied(d); /* 消えずに最前面に残る */
 }
 function naviTap(ev){
  var f=frontItem();
  if(f&&f.hist){copyText(f.addr);toast('↗');return;} /* 履歴最前面は再送のみ */
  var d=activeRow();
  if(!d||d.blank||!d.addr){ev.preventDefault();toast('∅');return;}
- /* hrefのショートカット起動は止めない。コピーは保険、欄は少し遅れて畳む */
+ /* hrefのショートカット起動は止めない。コピーは保険。欄は消えず最前面に残る */
  copyText(d.addr);
  pushHistory(d);
  toast('↗');
- editMode=null;pickCity=null;pendingRest='';
- var key=d.key;
- setTimeout(function(){
-  for(var i=0;i<state.rows.length;i++)if(state.rows[i].key===key){removeRow(i,true);return;}
- },700);
+ markCopied(d);
 }
 var tt;
 function toast(s){
