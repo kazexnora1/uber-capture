@@ -4,109 +4,105 @@
    ease-out = Emil系の減速曲線。入場・繰り上がりなど「落ち着く」動き用。
    ease-spring = わずかに行き過ぎる曲線。コピー成功の小さな跳ね用（行き過ぎは控えめ）。
    ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
-:root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1);--ease-rev:cubic-bezier(.3,1.5,.6,1)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%;overscroll-behavior:none}body{position:fixed;inset:0;width:100%;margin:0;overscroll-behavior:none;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a;overflow:hidden}
-.wrap{max-width:430px;margin:0 auto;padding:4px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
+:root{--bg:#f7f7f5;--surface:#fff;--ink:#16181a;--muted:#5b6066;--faint:#6b7076;--border:#e3e3df;--accent:#0e7a3e;--accent-ink:#043d1c;--accent-soft:#c9ecd2;--radius:12px;--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1);--ease-rev:cubic-bezier(.3,1.5,.6,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%;overscroll-behavior:none}body{position:fixed;inset:0;width:100%;margin:0;overscroll-behavior:none;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+.wrap{max-width:430px;margin:0 auto;padding:8px 16px calc(8px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
 #drops{flex:1;min-height:190px;overflow:hidden;position:relative;perspective:720px;touch-action:none;overscroll-behavior:none}
 #drops *{touch-action:none}
 #picker,#history{touch-action:pan-y;overscroll-behavior:contain}
-.dock{flex:none;border-top:1px solid #dddeda;padding-top:6px}
+.dock{flex:none;border-top:1px solid var(--border);padding-top:8px}
 .dock .keypad{margin:0 auto 32px;width:78%}
 #picker{margin:0 auto 32px;width:78%}
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
 #picker.show{display:block;animation:pickerIn .24s var(--ease-snap)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-.top{flex:none;display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 2px;font-size:13px;color:#5b6066}
-#autoBadge{font-size:11px;letter-spacing:2px;color:#b9bdc2}
-.top b{color:#16181a;font-size:15px;font-variant-numeric:tabular-nums}
-.seg{flex:none;display:none;background:#ececea;border-radius:12px;padding:3px;margin-bottom:8px}
+.top{flex:none;display:flex;justify-content:space-between;align-items:center;height:24px;padding:0;font-size:13px;color:var(--muted)}
+#autoBadge{font-size:12px;letter-spacing:2px;color:#9aa0a6}
+.top b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.seg{flex:none;display:none;background:#ececea;border-radius:var(--radius);padding:4px;margin-bottom:8px}
 .seg.show{display:flex}
-.seg button{flex:1;height:48px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066}
-.card{flex:none;background:transparent;border:0;border-bottom:1px solid #e3e3df;border-radius:0;padding:8px 2px;margin-bottom:4px}
-.card.pick{padding:0 2px;margin:0;border-bottom:0;height:24px;overflow:hidden}
+.seg button{flex:1;height:48px;border:0;border-radius:8px;background:transparent;font-size:16px;font-weight:600;color:var(--muted)}
+.card{flex:none;background:transparent;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:8px 0;margin-bottom:4px}
+.card.pick{padding:0;margin:0;border-bottom:0;height:24px;overflow:hidden}
 #stores{display:flex;align-items:center;gap:14px;height:24px;white-space:nowrap;overflow:hidden}
-.label{font-size:12px;font-weight:700;letter-spacing:.08em;color:#8a8f96;margin-bottom:6px}
+.label{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--faint);margin-bottom:4px}
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
-.dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
-.sub{font-size:12px;color:#5b6066}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:var(--accent)}.r{background:#c62f2f}
+.sub{font-size:12px;color:var(--muted)}
 .drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
-.drow.hist .dmain{border-color:#e3e3df;background:#fafaf8}
-.drow:not(.front) .handle,.drow:not(.front) .close{visibility:hidden}
-/* 履歴の文字頭をブロック文字（padding 6px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
-.haddr{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding-left:6px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
+.drow.hist .dmain{border-color:var(--border);background:var(--bg)}
+.drow:not(.front) .close{visibility:hidden}
+/* 履歴の文字頭をブロック文字（padding 8px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
+.haddr{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding-left:8px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
 /* コピー済み: チェックボックスではなく、カード左端の緑バー＋背景の緑味＋左上角の丸印。文字位置は動かない */
-.dmain.copied{background:#e2f4e8;border-color:#9fd3ae;box-shadow:inset 6px 0 0 #0e7a3e}
+.dmain.copied{background:#e2f4e8;border-color:#9fd3ae;box-shadow:inset 6px 0 0 var(--accent)}
 .dmain.dim.copied,.drow.hist .dmain.copied{background:#e2f4e8;border-color:#9fd3ae}
 .cpbadge{position:absolute;top:-22px;left:-8px;width:44px;height:44px;border:0;padding:0;background:transparent;z-index:5;transition:transform .09s var(--ease-out)} /* 丸印（左9px位置の26px円）が画面左端・#dropsのoverflowで切れないよう内側へ寄せ、円の左端はカード左端の1px内側 */
-.cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:#0e7a3e;color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
+.cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
 button.cpbadge:active{transform:scale(.9)}
 /* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
-.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid #0e7a3e;border-radius:14px;box-shadow:0 4px 16px rgba(14,122,62,.22);pointer-events:none;z-index:30;transition:transform .42s var(--ease-rev)}
-#drops.hasHandle .revframe{right:48px}
-#drops.hasHandle .dmain{flex:0 0 calc(100% - 48px)}
-.haddr .hstore{font-size:12px;font-weight:400;color:#8a8f96;overflow:hidden;text-overflow:ellipsis}
+.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid var(--accent);border-radius:var(--radius);pointer-events:none;z-index:30;transition:transform .42s var(--ease-rev)}
+.haddr .hstore{font-size:12px;font-weight:400;color:var(--faint);overflow:hidden;text-overflow:ellipsis}
 
 /* 吸着時は枠が僅かに呼吸するだけ（カードは伸縮しない） */
 @keyframes frameSnap{0%{transform:translateY(-50%) scale(1)}55%{transform:translateY(-50%) scale(1.008)}100%{transform:translateY(-50%) scale(1)}}
 .revframe.snap{animation:frameSnap .36s var(--ease-rev) .15s}
-.dmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #e3e3df;border-radius:14px;padding:6px 4px 6px 8px;height:60px;background:#fff}
-.dmain.dim{border-color:#e3e3df;background:#fff;height:60px;padding:6px 4px 6px 8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
+.dmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid var(--border);border-radius:var(--radius);padding:8px;height:60px;background:var(--surface)}
+.dmain.dim{border-color:var(--border);background:var(--surface);height:60px;padding:8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
-.dmeta{flex:none;font-size:11px;color:#5b6066;white-space:nowrap}
-.handle{flex:none;align-self:center;height:52px;width:40px;border:1px solid #dddeda;border-radius:12px;background:#fafaf8;font-size:20px;color:#8a8f96;touch-action:none;transition:transform .09s var(--ease-out)}
-.handle:active{transform:scale(.94)}
+.dmeta{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:0}
-.keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
+.keypad button{height:48px;font-size:21px;font-weight:600;border:1px solid var(--border);border-radius:var(--radius);background:#fff;color:var(--ink)}
 .keypad button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
 .keypad button:active{background:#ececea;transform:scale(.97)}
 .cta{display:flex;gap:8px;margin-top:8px}
-.copy{flex:3;height:64px;border:0;border-radius:14px;background:#0e7a3e;color:#fff;font-size:19px;font-weight:700;transition:transform .26s var(--ease-snap)}
+.copy{flex:3;height:64px;border:0;border-radius:var(--radius);background:var(--accent);color:#fff;font-size:19px;font-weight:700;transition:transform .26s var(--ease-snap)}
 .copy.done{animation:copyPop .26s var(--ease-snap)}
 @keyframes copyPop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
 .copy:active{transform:scale(.97);transition-duration:.09s}
-.navi{flex:1;height:64px;border:1px solid #16181a;border-radius:14px;background:#fff;font-size:16px;font-weight:700;color:#16181a;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.note{flex:none;font-size:13px;color:#b9bdc2;white-space:nowrap}
-.note.ok{color:#0e7a3e}.note.err{color:#c62f2f}.note.mock{color:#d97706}
+.navi{flex:1;height:64px;border:1.5px solid var(--ink);border-radius:var(--radius);background:var(--surface);font-size:17px;font-weight:700;color:var(--ink);display:flex;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
+.note{flex:none;font-size:13px;color:#9aa0a6;white-space:nowrap}
+.note.ok{color:var(--accent)}.note.err{color:#c62f2f}.note.mock{color:#d97706}
 .note.busy{animation:notePulse 1s ease-in-out infinite alternate}
 @keyframes notePulse{from{opacity:.3}to{opacity:1}}
 #picker .chips{margin-top:32px}
 .blk.ph{min-width:40px}
 .copy{font-size:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;animation:pickerIn .24s var(--ease-snap)}
-.chips button{min-height:52px;padding:0 12px;max-width:100%;font-size:17px;font-weight:600;border:1px solid #dddeda;border-radius:12px;background:#fff;color:#16181a}
+.chips button{min-height:52px;padding:0 12px;max-width:100%;font-size:17px;font-weight:600;border:1px solid var(--border);border-radius:var(--radius);background:#fff;color:var(--ink)}
 .chips button{transition:transform .09s var(--ease-out),background .09s var(--ease-out)}
 .chips button:active{background:#ececea;transform:scale(.97)}
-.picklabel{font-size:13px;font-weight:700;color:#5b6066;margin-top:14px}
+.picklabel{font-size:13px;font-weight:700;color:var(--muted);margin-top:12px}
 /* 履歴: コピー済み住所。固定高さ（約2件分）で中だけスクロール、入力欄エリアの高さは不変 */
-.histrow{flex:none;display:flex;align-items:center;gap:8px;height:30px;border-bottom:1px dashed #e3e3df}
+.histrow{flex:none;display:flex;align-items:center;gap:8px;height:30px;border-bottom:1px dashed var(--border)}
 #history{flex:1;height:30px;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 4px;min-height:28px;font-size:14px;touch-action:manipulation;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:4px;min-height:28px;font-size:14px;touch-action:manipulation;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hitem b{color:#3d434a;font-weight:700}
 .hitem{transition:background .2s var(--ease-snap)}
 @keyframes histIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 .hitem.new{animation:histIn .28s var(--ease-snap)}
-.hitem.copied{background:#c9ecd2;color:#043d1c;border-radius:8px}
-.hitem.copied b{color:#043d1c}
-.hempty{font-size:12px;color:#b9bdc2;padding:6px 2px;white-space:nowrap}
-.histlabel{flex:none;font-size:13px;font-weight:700;color:#5b6066;margin:6px 2px 0}
-.histlabel span{font-size:13px;font-weight:400;color:#8a8f96;margin-left:8px}
+.hitem.copied{background:var(--accent-soft);color:var(--accent-ink);border-radius:8px}
+.hitem.copied b{color:var(--accent-ink)}
+.hempty{font-size:12px;color:var(--faint);padding:4px 0;white-space:nowrap}
+.histlabel{flex:none;font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 0}
+.histlabel span{font-size:13px;font-weight:400;color:var(--faint);margin-left:8px}
 /* 住所ブロック: 市/町/丁目-番地をタップで個別編集 */
 .dmain.dim .daddr{--blkfs:18px}
-.blk{flex:none;white-space:nowrap;min-height:44px;line-height:44px;padding:0 6px;border:2px solid transparent;border-radius:12px;background:#c9ecd2;font-size:var(--blkfs);font-weight:800;color:#043d1c}
-.blk.ph{color:#7a8078;background:transparent;border:2px dashed #b9c2b9}
-.blk.on{border-color:#0e7a3e}
+.blk{flex:none;white-space:nowrap;min-height:44px;line-height:44px;padding:0 8px;border:2px solid transparent;border-radius:var(--radius);background:var(--accent-soft);font-size:var(--blkfs);font-weight:800;color:var(--accent-ink)}
+.blk.ph{color:#5f6b5f;background:transparent;border:2px dashed #b9c2b9}
+.blk.on{border-color:var(--accent)}
 .blk{transition:border-color .2s var(--ease-snap),background .2s var(--ease-snap)}
 @keyframes blkPop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
 .blk.pop{animation:blkPop .26s var(--ease-snap)}
-.flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:#c9ecd2;border:1px solid #9fd3ae;border-radius:12px;font-weight:800;color:#043d1c;transform-origin:top left;transition:transform .28s var(--ease-snap),opacity .28s var(--ease-snap)}
-.close{flex:none;width:36px;height:44px;border:0;border-radius:12px;background:transparent;color:#5b6066;font-size:24px;line-height:1;transition:transform .09s var(--ease-out)}
+.flyclone{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);border:1px solid #9fd3ae;border-radius:var(--radius);font-weight:800;color:var(--accent-ink);transform-origin:top left;transition:transform .28s var(--ease-snap),opacity .28s var(--ease-snap)}
+.close{flex:none;width:44px;height:44px;border:0;border-radius:var(--radius);background:transparent;color:var(--muted);font-size:24px;line-height:1;transition:transform .09s var(--ease-out)}
 .close:active{transform:scale(.92)}
-.steps{display:flex;background:#ececea;border-radius:12px;padding:3px;margin:0 auto 4px;width:78%}
-.steps button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:600;color:#5b6066;transition:background .22s var(--ease-snap),color .22s var(--ease-snap),transform .09s var(--ease-out)}
+.steps{display:flex;background:#ececea;border-radius:var(--radius);padding:4px;margin:0 auto 4px;width:78%}
+.steps button{flex:1;height:44px;border:0;border-radius:8px;background:transparent;font-size:16px;font-weight:600;color:var(--muted);transition:background .22s var(--ease-snap),color .22s var(--ease-snap),transform .09s var(--ease-out)}
 .steps button:active{transform:scale(.97)}
-.steps button.on{background:#fff;color:#16181a;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.steps button.done{color:#16181a}
-.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px) scale(.96);background:#16181a;color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .26s var(--ease-snap),transform .26s var(--ease-snap);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
+.steps button.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.steps button.done{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px) scale(.96);background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .26s var(--ease-snap),transform .26s var(--ease-snap);pointer-events:none;z-index:9;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) scale(1)}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important}
@@ -122,7 +118,7 @@ button.cpbadge:active{transform:scale(.9)}
 <div class="steps" id="steps"></div>
 <div id="picker"></div>
 <div class="keypad" id="keypad"></div>
-<div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()" aria-label="コピー">⧉</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">NAVITIME ↗</a></div>
+<div class="cta"><button class="copy" id="copyBtn" onclick="copyAddr()" aria-label="コピー">⧉</button><a class="navi" id="naviBtn" href="#" onclick="naviTap(event)">ナビ ↗</a></div>
 </div></div><div class="toast" id="toast"></div>
 <script>
 'use strict';
@@ -474,7 +470,6 @@ function render(){
  var fi=revFrontIdx(items);
  revFrontKey=items[fi].key;
  var el=document.getElementById('drops');
- el.className=rows.length>2?'hasHandle':'';
  var frontChanged=lastFrontKey!==null&&lastFrontKey!==items[fi].key;
  var newOffsets={};
  el.innerHTML='';
@@ -499,10 +494,7 @@ function render(){
     +'<div class="daddr">'+blocksHtml(d,isFront)+'</div>'
     +((d.meta||isFront)?'<div class="dmeta">'+esc(d.meta)+(isFront?' ●':'')+'</div>':'')
     +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
-    +'</div>'
-    +(rows.length>2&&!it.blank?'<button class="handle" data-act="swap" aria-label="入れ替え">⇅</button>':'');
-   var h=row.querySelector('.handle');
-   if(h)h.addEventListener('click',function(ev){ev.stopPropagation();if(!suppressClick)swapRow(i);});
+    +'</div>';
   }
   row.querySelector('.dmain').addEventListener('click',function(ev){
    if(suppressClick)return;
@@ -716,16 +708,6 @@ function removeRow(i,markDone){
  save();render();
 }
 function deleteRow(i){editMode=null;pickCity=null;pendingRest='';removeRow(i,true);toast('×');}
-function swapRow(i){
- var rows=displayRows();
- var j=i===0?1:i-1;
- if(j<0||j>=rows.length)return;
- if(rows[i].blank||rows[j].blank){toast('—');return;}
- var tmp=state.rows[i];state.rows[i]=state.rows[j];state.rows[j]=tmp;
- activeIdx=j;state.activeKey=state.rows[j].key;revFrontKey=state.rows[j].key;save();render();
- toast('⇅');
-}
-
 /* テンキー */
 var keys=['1','2','3','4','5','6','7','8','9','-','0','⌫'];
 var kp=document.getElementById('keypad');
