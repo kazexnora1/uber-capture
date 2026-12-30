@@ -32,10 +32,14 @@
 .drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity}
 .drow.hist .dmain{border-color:#e3e3df;background:#fafaf8}
 .drow:not(.front) .handle,.drow:not(.front) .close{visibility:hidden}
-.haddr{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
-.haddr .ck{color:#0e7a3e}
-.ckbtn{flex:none;width:44px;height:44px;margin:-6px 0 -6px -6px;border:0;border-radius:12px;background:transparent;color:#0e7a3e;font-size:22px;font-weight:800;line-height:1;transition:transform .09s var(--ease-out)}
-.ckbtn:active{transform:scale(.9)}
+/* 履歴の文字頭をブロック文字（padding 6px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
+.haddr{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding-left:6px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
+/* コピー済み: チェックボックスではなく、カード左端の緑バー＋背景の緑味＋左上角の丸印。文字位置は動かない */
+.dmain.copied{background:#e2f4e8;border-color:#9fd3ae;box-shadow:inset 6px 0 0 #0e7a3e}
+.dmain.dim.copied,.drow.hist .dmain.copied{background:#e2f4e8;border-color:#9fd3ae}
+.cpbadge{position:absolute;top:-22px;left:-22px;width:44px;height:44px;border:0;padding:0;background:transparent;z-index:5;transition:transform .09s var(--ease-out)}
+.cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:#0e7a3e;color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
+button.cpbadge:active{transform:scale(.9)}
 /* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
 .revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid #0e7a3e;border-radius:14px;box-shadow:0 4px 16px rgba(14,122,62,.22);pointer-events:none;z-index:30;transition:transform .42s var(--ease-rev)}
 #drops.hasHandle .revframe{right:48px}
@@ -45,7 +49,7 @@
 /* 吸着時は枠が僅かに呼吸するだけ（カードは伸縮しない） */
 @keyframes frameSnap{0%{transform:translateY(-50%) scale(1)}55%{transform:translateY(-50%) scale(1.008)}100%{transform:translateY(-50%) scale(1)}}
 .revframe.snap{animation:frameSnap .36s var(--ease-rev) .15s}
-.dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #e3e3df;border-radius:14px;padding:6px 4px 6px 8px;height:60px;background:#fff}
+.dmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #e3e3df;border-radius:14px;padding:6px 4px 6px 8px;height:60px;background:#fff}
 .dmain.dim{border-color:#e3e3df;background:#fff;height:60px;padding:6px 4px 6px 8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
 .dmeta{flex:none;font-size:11px;color:#5b6066;white-space:nowrap}
@@ -476,15 +480,16 @@ function render(){
   row.className='drow'+(it.hist?' hist':'')+(isFront?' front':'');
   row.dataset.key=it.key;row.dataset.off=off;
   if(it.hist){
-   row.innerHTML='<div class="dmain'+(isFront?'':' dim')+'"><div class="haddr">'
-    +(isFront?'<button class="ckbtn" data-act="uncheck" aria-label="✓を外して編集">✓</button>':'<span class="ck">✓</span>')
+   row.innerHTML='<div class="dmain copied'+(isFront?'':' dim')+'">'
+    +(isFront?'<button class="cpbadge" data-act="uncheck" aria-label="コピー済みを外して編集"></button>':'<span class="cpbadge"></span>')
+    +'<div class="haddr">'
     +'<span>'+esc(it.addr)+'</span>'
     +(it.store?'<span class="hstore">'+esc(it.store)+'</span>':'')+'</div></div>';
   }else{
    var d=it.blank?{key:'__blank',kind:'blank',addr:'',meta:'',blank:true}:it.row;
    var i=it.blank?state.rows.length:it.rowIdx;
-   row.innerHTML='<div class="dmain '+(isFront?'':'dim')+'">'
-    +(isCopied(d)?(isFront?'<button class="ckbtn" data-act="uncheckrow" aria-label="✓を外して編集">✓</button>':'<span class="ck" style="color:#0e7a3e;font-weight:800">✓</span>'):'')
+   row.innerHTML='<div class="dmain '+(isFront?'':'dim')+(isCopied(d)?' copied':'')+'">'
+    +(isCopied(d)?(isFront?'<button class="cpbadge" data-act="uncheckrow" aria-label="コピー済みを外して編集"></button>':'<span class="cpbadge"></span>'):'')
     +'<div class="daddr">'+blocksHtml(d,isFront)+'</div>'
     +((d.meta||isFront)?'<div class="dmeta">'+esc(d.meta)+(isFront?' ●':'')+'</div>':'')
     +(d.blank?'':'<button class="close" data-act="close" aria-label="欄を閉じる">×</button>')
