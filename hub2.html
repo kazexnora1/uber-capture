@@ -4,7 +4,7 @@
    ease-out = Emil系の減速曲線。入場・繰り上がりなど「落ち着く」動き用。
    ease-spring = わずかに行き過ぎる曲線。コピー成功の小さな跳ね用（行き過ぎは控えめ）。
    ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
-:root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1)}
+:root{--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1);--ease-rev:cubic-bezier(.3,1.5,.6,1)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%;overscroll-behavior:none}body{position:fixed;inset:0;width:100%;margin:0;overscroll-behavior:none;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f7f7f5;color:#16181a;overflow:hidden}
 .wrap{max-width:430px;margin:0 auto;padding:4px 12px calc(6px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
 #drops{flex:1;min-height:190px;overflow:hidden;position:relative;perspective:720px;touch-action:none;overscroll-behavior:none}
@@ -29,15 +29,18 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:#0e7a3e}.r{background:#c62f2f}
 .sub{font-size:12px;color:#5b6066}
-.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transition:transform .38s var(--ease-snap),opacity .38s var(--ease-snap);will-change:transform,opacity}
+.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity}
 .drow.hist .dmain{border-color:#e3e3df;background:#fafaf8}
 .drow:not(.front) .handle,.drow:not(.front) .close{visibility:hidden}
 .haddr{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;color:#3d434a;white-space:nowrap;overflow:hidden}
 .haddr .ck{color:#0e7a3e}
+.ckbtn{flex:none;width:44px;height:44px;margin:-6px 0 -6px -6px;border:0;border-radius:12px;background:transparent;color:#0e7a3e;font-size:22px;font-weight:800;line-height:1;transition:transform .09s var(--ease-out)}
+.ckbtn:active{transform:scale(.9)}
+.drow.front .dmain{border:2px solid #0e7a3e;box-shadow:0 4px 16px rgba(14,122,62,.22)}
 .haddr .hstore{font-size:12px;font-weight:400;color:#8a8f96;overflow:hidden;text-overflow:ellipsis}
 
-@keyframes snapIn{0%{transform:scale(.98)}60%{transform:scale(1.008)}100%{transform:scale(1)}}
-.drow.snap .dmain{animation:snapIn .3s var(--ease-snap)}
+@keyframes snapIn{0%{transform:scale(.975)}55%{transform:scale(1.016)}100%{transform:scale(1)}}
+.drow.snap .dmain{animation:snapIn .36s var(--ease-rev)}
 .dmain{flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid #16181a;border-radius:14px;padding:6px 4px 6px 8px;min-height:56px;background:#fff}
 .dmain.dim{border-color:#e3e3df;background:transparent;min-height:56px;padding:6px 4px 6px 8px}
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
@@ -302,9 +305,7 @@ function effMode(d){
 }
 function stepTap(kind){
  var f=frontItem();
- if(f&&f.hist){ /* 履歴表示中は現在の欄へ戻る */
-  var r=displayRows();revFrontKey=r[Math.min(activeIdx,r.length-1)].key;render();return;
- }
+ if(f&&f.hist)uncheckHistory(f); /* 履歴最前面でも✓を外してその住所を直接編集 */
  var d=activeRow();var pa=d&&d.addr?parseAddr(d.addr):null;
  if(kind==='city'){editMode='city';pickCity=null;pendingRest=pa?pa.rest:'';}
  else if(kind==='town'){
@@ -398,6 +399,27 @@ function revOpacity(off){
  return Math.max(.18,1-a*.34);
 }
 var dragDy=0,suppressClick=false;
+var lastFrontKey=null;
+/* 履歴の✓を外す: その住所を編集可能な欄に変換して最前面のままブロック表示にする。
+   位置はprevOffsetを引き継いで連続に動かす（跳ばない）。再コピーで履歴に戻る。 */
+function uncheckHistory(it){
+ var items=revItems();var fi=revFrontIdx(items);
+ var oldOff={};
+ items.forEach(function(x,idx){oldOff[x.key]=idx-fi;});
+ var hi=-1;
+ for(var i=0;i<state.history.length;i++){
+  if('h:'+(state.history[i].key||state.history[i].ts)===it.key){hi=i;break;}
+ }
+ if(hi<0)return false;
+ var h=state.history.splice(hi,1)[0];
+ var key='manual-'+Date.now()+'-'+(++manualSeq);
+ state.rows.push({key:key,caseId:null,kind:'manual',addr:h.addr,meta:'',store:h.store||''});
+ activeIdx=state.rows.length-1;state.activeKey=key;revFrontKey=key;
+ prevOffsetByKey={};
+ Object.keys(oldOff).forEach(function(k){prevOffsetByKey[k===it.key?key:k]=oldOff[k];});
+ save();
+ return true;
+}
 function applyRevTransforms(){
  var el=document.getElementById('drops');
  Array.prototype.forEach.call(el.children,function(ch){
@@ -443,7 +465,9 @@ function render(){
   row.className='drow'+(it.hist?' hist':'')+(isFront?' front':'');
   row.dataset.key=it.key;row.dataset.off=off;
   if(it.hist){
-   row.innerHTML='<div class="dmain'+(isFront?'':' dim')+'"><div class="haddr"><span class="ck">✓</span><span>'+esc(it.addr)+'</span>'
+   row.innerHTML='<div class="dmain'+(isFront?'':' dim')+'"><div class="haddr">'
+    +(isFront?'<button class="ckbtn" data-act="uncheck" aria-label="✓を外して編集">✓</button>':'<span class="ck">✓</span>')
+    +'<span>'+esc(it.addr)+'</span>'
     +(it.store?'<span class="hstore">'+esc(it.store)+'</span>':'')+'</div></div>';
   }else{
    var d=it.blank?{key:'__blank',kind:'blank',addr:'',meta:'',blank:true}:it.row;
@@ -462,7 +486,11 @@ function render(){
    if(!isFront){ /* 上下の欄タップでリボルバーを回す */
     setFront(it);blkPopNext=true;save();render();return;
    }
-   if(it.hist)return; /* 履歴最前面はコピーボタンで再コピー */
+   if(it.hist){
+    var ckEl=ev.target.closest?ev.target.closest('[data-act="uncheck"]'):null;
+    if(ckEl){uncheckHistory(it);blkPopNext=true;render();}
+    return; /* それ以外はコピーボタンで再コピー */
+   }
    var d=it.blank?{blank:true,addr:''}:it.row;
    var i=it.blank?state.rows.length:it.rowIdx;
    var t=ev.target;
@@ -481,16 +509,20 @@ function render(){
    }else if(!blkEl){editMode=null;pickCity=null;pendingRest='';}
    blkPopNext=true;save();render();
   });
-  /* 前回位置から回転してくる（コピーで上へ回る動き） */
+  /* 追加前に現在位置を確定させる（未変形の1フレーム＝ちらつきを出さない）。
+     前回位置があればそこから回転してくる（コピーで上へ回る動き）。 */
   var prev=prevOffsetByKey[it.key];
-  if(prev!==undefined&&prev!==off&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-   row.style.transition='none';
-   row.style.transform=revTransform(prev);
-   row.style.opacity=revOpacity(prev);
-  }
+  var startOff=(prev!==undefined&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)?prev:off;
+  if(startOff!==off)row.style.transition='none';
+  row.style.transform=revTransform(startOff);
+  row.style.opacity=revOpacity(startOff);
+  row.style.zIndex=String(20-Math.round(Math.abs(startOff)*2));
+  row.style.pointerEvents=Math.abs(off)>3.2?'none':'auto';
+  if(isFront&&lastFrontKey!==null&&lastFrontKey!==it.key)row.className+=' snap';
   el.appendChild(row);
  });
  prevOffsetByKey=newOffsets;
+ lastFrontKey=items[fi].key;
  fitBlocks();
  requestAnimationFrame(function(){
   Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='';});
@@ -529,6 +561,9 @@ function render(){
   if(!moved)return;
   suppressClick=true;setTimeout(function(){suppressClick=false;},350);
   var items=revItems();var fi=revFrontIdx(items);
+  /* ドラッグ中の分数位置から吸着させる（整数位置へ跳ばない） */
+  prevOffsetByKey={};
+  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/56;});
   var step=dy<-28?1:dy>28?-1:0; /* 上スワイプ=次へ送る、下スワイプ=戻す */
   var ni=Math.max(0,Math.min(items.length-1,fi+step));
   if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
@@ -594,7 +629,7 @@ function renderPicker(){
  var p=document.getElementById('picker');var d=activeRow();
  var f=frontItem();
  var mode=f&&f.hist?'num':effMode(d);
- renderSteps(mode,d);
+ renderSteps(mode,f&&f.hist?{addr:f.addr}:d);
  var showPicker=mode==='city'||mode==='town';
  var psig=showPicker?(mode+'|'+(pickCity?pickCity.city:'')):'';
  if(psig===pickerSig&&showPicker)return; /* 同じチップ群は作り直さない */
