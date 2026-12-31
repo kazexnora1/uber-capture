@@ -29,7 +29,7 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:var(--accent)}.r{background:#c62f2f}
 .sub{font-size:12px;color:var(--muted)}
-.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .28s var(--ease-rev),opacity .28s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
+.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .235s var(--ease-rev),opacity .235s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
 .drow.hist .dmain{border-color:var(--border);background:var(--bg)}
 .drow:not(.front) .close{visibility:hidden}
 /* 履歴の文字頭をブロック文字（padding 8px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
@@ -41,12 +41,12 @@
 .cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
 button.cpbadge:active{transform:scale(.9)}
 /* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
-.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid var(--accent);border-radius:var(--radius);pointer-events:none;z-index:30;transition:transform .28s var(--ease-rev)}
+.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid var(--accent);border-radius:var(--radius);pointer-events:none;z-index:30;transition:transform .235s var(--ease-rev)}
 .haddr .hstore{font-size:12px;font-weight:400;color:var(--faint);overflow:hidden;text-overflow:ellipsis}
 
 /* 吸着時は枠が僅かに呼吸するだけ（カードは伸縮しない） */
 @keyframes frameSnap{0%{transform:translateY(-50%) scale(1)}55%{transform:translateY(-50%) scale(1.008)}100%{transform:translateY(-50%) scale(1)}}
-.revframe.snap{animation:frameSnap .22s var(--ease-rev) .04s}
+.revframe.snap{animation:frameSnap .19s var(--ease-rev) .03s}
 .dmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid var(--border);border-radius:var(--radius);padding:8px;height:60px;background:var(--surface)}
 .dmain.dim{border-color:var(--border);background:var(--surface);height:60px;padding:8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
@@ -577,7 +577,7 @@ function render(){
  }
  /* 慣性回転: revShiftをendShift手前までeaseOutで減速させ、最後はsettleのスプリングに渡す。
     枠は固定のまま、カードだけが通過していく（間隔64px・カード高60pxなので重ならない）。
-    回り方（滑走距離・初速）はそのまま、残り0.08枚分（約5px）まで来たら遅い尾を待たずに
+    回り方（滑走距離・初速）はそのまま、残り0.11枚分（約7px）まで来たら遅い尾を待たずに
     その場の位置からスプリング吸着へ渡す。止まり際がだらだらしない。 */
  function animateTo(ni,endShift){
   var from=revShift,dist=endShift-from;
@@ -590,7 +590,7 @@ function render(){
    var e=1-Math.pow(1-k,4); /* easeOutQuart: 初速が速く、滑らかに減速 */
    revShift=from+dist*e;
    applyRevTransforms();
-   if(k<1&&Math.abs(dist)*(1-e)>.08){revAnimId=requestAnimationFrame(frame);}
+   if(k<1&&Math.abs(dist)*(1-e)>.11){revAnimId=requestAnimationFrame(frame);}
    else{revAnimId=null;settle(ni);} /* 現在位置のまま渡す（跳ばない）。残りはスプリングが吸着 */
   }
   revAnimId=requestAnimationFrame(frame);
