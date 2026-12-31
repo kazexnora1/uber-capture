@@ -4,7 +4,7 @@
    ease-out = Emil系の減速曲線。入場・繰り上がりなど「落ち着く」動き用。
    ease-spring = わずかに行き過ぎる曲線。コピー成功の小さな跳ね用（行き過ぎは控えめ）。
    ease-in = 加速して消える曲線。スクロールアウトの初速用に定義だけ置く。 */
-:root{--bg:#f7f7f5;--surface:#fff;--ink:#16181a;--muted:#5b6066;--faint:#6b7076;--border:#e3e3df;--accent:#0e7a3e;--accent-ink:#043d1c;--accent-soft:#c9ecd2;--radius:12px;--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1);--ease-rev:cubic-bezier(.3,1.5,.6,1)}
+:root{--bg:#f7f7f5;--surface:#fff;--ink:#16181a;--muted:#5b6066;--faint:#6b7076;--border:#e3e3df;--accent:#0e7a3e;--accent-ink:#043d1c;--accent-soft:#c9ecd2;--radius:12px;--ease-out:cubic-bezier(.32,.72,0,1);--ease-spring:cubic-bezier(.34,1.4,.64,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-snap:cubic-bezier(.34,1.3,.64,1);--ease-rev:cubic-bezier(.25,1.35,.55,1)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}html,body{height:100%;overscroll-behavior:none}body{position:fixed;inset:0;width:100%;margin:0;overscroll-behavior:none;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
 .wrap{max-width:430px;margin:0 auto;padding:8px 16px calc(8px + env(safe-area-inset-bottom));height:100dvh;display:flex;flex-direction:column}
 #drops{flex:1;min-height:190px;overflow:hidden;position:relative;perspective:720px;touch-action:none;overscroll-behavior:none}
@@ -29,7 +29,7 @@
 .store{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;line-height:1.2}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}.g{background:var(--accent)}.r{background:#c62f2f}
 .sub{font-size:12px;color:var(--muted)}
-.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .42s var(--ease-rev),opacity .42s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
+.drow{position:absolute;left:0;right:0;top:50%;display:flex;flex-direction:row;align-items:stretch;gap:8px;transform-origin:0 50%;transition:transform .28s var(--ease-rev),opacity .28s var(--ease-rev);will-change:transform,opacity} /* 左端基準で縮小するので、遠近で小さくなっても文字頭のx位置は全カードで揃う */
 .drow.hist .dmain{border-color:var(--border);background:var(--bg)}
 .drow:not(.front) .close{visibility:hidden}
 /* 履歴の文字頭をブロック文字（padding 8px）と揃える。コピー済み印はレイアウトに参加しない絶対配置なので、どのカードも文字頭が同じ位置 */
@@ -41,12 +41,12 @@
 .cpbadge::after{content:'✓';position:absolute;left:9px;top:9px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:16px;font-weight:800;line-height:26px;text-align:center;box-shadow:0 2px 6px rgba(14,122,62,.35)}
 button.cpbadge:active{transform:scale(.9)}
 /* 固定スロット枠: ドラッグ/吸着中も位置・サイズ不変。カードだけが上下に滑って枠へ入る */
-.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid var(--accent);border-radius:var(--radius);pointer-events:none;z-index:30;transition:transform .42s var(--ease-rev)}
+.revframe{position:absolute;left:0;right:0;top:50%;height:60px;transform:translateY(-50%);border:2px solid var(--accent);border-radius:var(--radius);pointer-events:none;z-index:30;transition:transform .28s var(--ease-rev)}
 .haddr .hstore{font-size:12px;font-weight:400;color:var(--faint);overflow:hidden;text-overflow:ellipsis}
 
 /* 吸着時は枠が僅かに呼吸するだけ（カードは伸縮しない） */
 @keyframes frameSnap{0%{transform:translateY(-50%) scale(1)}55%{transform:translateY(-50%) scale(1.008)}100%{transform:translateY(-50%) scale(1)}}
-.revframe.snap{animation:frameSnap .36s var(--ease-rev) .15s}
+.revframe.snap{animation:frameSnap .22s var(--ease-rev) .04s}
 .dmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:4px;border:1.5px solid var(--border);border-radius:var(--radius);padding:8px;height:60px;background:var(--surface)}
 .dmain.dim{border-color:var(--border);background:var(--surface);height:60px;padding:8px} /* 不透明: 滑るカード同士で文字が透けて重ならない */
 .daddr{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;--blkfs:24px;font-weight:700}
@@ -576,7 +576,9 @@ function render(){
   render();
  }
  /* 慣性回転: revShiftをendShift手前までeaseOutで減速させ、最後はsettleのスプリングに渡す。
-    枠は固定のまま、カードだけが通過していく（間隔64px・カード高60pxなので重ならない）。 */
+    枠は固定のまま、カードだけが通過していく（間隔64px・カード高60pxなので重ならない）。
+    回り方（滑走距離・初速）はそのまま、残り0.08枚分（約5px）まで来たら遅い尾を待たずに
+    その場の位置からスプリング吸着へ渡す。止まり際がだらだらしない。 */
  function animateTo(ni,endShift){
   var from=revShift,dist=endShift-from;
   if(Math.abs(dist)<.04||window.matchMedia('(prefers-reduced-motion: reduce)').matches){revShift=endShift;settle(ni);return;}
@@ -588,8 +590,8 @@ function render(){
    var e=1-Math.pow(1-k,4); /* easeOutQuart: 初速が速く、滑らかに減速 */
    revShift=from+dist*e;
    applyRevTransforms();
-   if(k<1){revAnimId=requestAnimationFrame(frame);}
-   else{revAnimId=null;revShift=endShift;settle(ni);}
+   if(k<1&&Math.abs(dist)*(1-e)>.08){revAnimId=requestAnimationFrame(frame);}
+   else{revAnimId=null;settle(ni);} /* 現在位置のまま渡す（跳ばない）。残りはスプリングが吸着 */
   }
   revAnimId=requestAnimationFrame(frame);
  }
@@ -635,11 +637,11 @@ function render(){
     var items0=revItems();var fi0=revFrontIdx(items0);
     var ni0=clampIdx(items0,fi0-Math.round(shiftNow));
     animateTo(ni0,(fi0-ni0)-Math.sign((fi0-ni0)-shiftNow)*.1);
-    setTimeout(function(){suppressClick=false;},400);
+    setTimeout(function(){suppressClick=false;},160);
    }
    return;
   }
-  suppressClick=true;setTimeout(function(){suppressClick=false;},400);
+  suppressClick=true;setTimeout(function(){suppressClick=false;},160);
   /* フリック速度（px/ms）: 直近約100msのサンプルから。離す前に止めていたら0 */
   var v=0,t=now();
   if(!cancelled&&samples.length>1){
