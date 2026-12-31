@@ -672,11 +672,13 @@ function render(){
  renderPicker();
 }
 /* 上下スワイプでリボルバーを回す（入力欄エリア内のみ。テンキー・ピッカーとは干渉しない）。
-   勢いよくフリックすると速度に応じて慣性で複数枚回り、減速して最寄りにすぽっと吸着する。
+   枠外から勢いよくフリックすると速度に応じて慣性で複数枚回り、減速して最寄りにすぽっと吸着する。
+   枠内（最前面カード）から始めたスワイプは精密操作として最大1段まで（慣性で行き過ぎない）。
    ゆっくりドラッグは従来通り（28px超で1枚）。回転中に触れたらその場で止まる。 */
 (function(){
  var el=document.getElementById('drops');
  var startY=null,moved=false,samples=[],bounds=null,interrupted=false;
+ var singleStep=false,startShift=0; /* 枠内開始なら1段制限。startShiftは開始時の分数位置（回転停止直後でもそこから±1段） */
  function now(){return (window.performance&&performance.now)?performance.now():Date.now();}
  function clampIdx(items,i){return Math.max(0,Math.min(items.length-1,i));}
  /* 吸着完了: 現在の分数位置をprevOffsetに渡し、renderのスプリングで枠へすぽっと入れる */
@@ -715,6 +717,13 @@ function render(){
    suppressClick=true; /* 止めるためのタップでカードのクリックを発火させない */
   }
   startY=e.touches[0].clientY;moved=false;dragDy=0;
+  startShift=revShift;
+  /* 開始位置が固定枠の内側かどうかで決める（枠はpointer-events:noneなので矩形で判定） */
+  var fr=el.querySelector('.revframe');
+  var r=fr?fr.getBoundingClientRect():null;
+  if(!r){var dr=el.getBoundingClientRect();r={left:dr.left,right:dr.right,top:dr.top+dr.height/2-30,bottom:dr.top+dr.height/2+30};}
+  var tx=e.touches[0].clientX;
+  singleStep=(tx>=r.left&&tx<=r.right&&startY>=r.top&&startY<=r.bottom);
   samples=[{y:startY,t:now()}];
   var items=revItems();var fi=revFrontIdx(items);
   bounds={min:fi-(items.length-1),max:fi}; /* revShiftの可動域（端のカードが枠に来る位置） */
@@ -728,10 +737,15 @@ function render(){
   if(Math.abs(rawDy)>8)moved=true;
   if(moved&&e.cancelable)e.preventDefault();
   if(moved){
-   /* 端ではラバーバンド: 行き過ぎ分は35%だけ効き、最大0.45枚分で止まる */
    var total=revShift+rawDy/REV_STEP,eff=total;
-   if(bounds&&total>bounds.max)eff=bounds.max+Math.min(.45,(total-bounds.max)*.35);
-   if(bounds&&total<bounds.min)eff=bounds.min-Math.min(.45,(bounds.min-total)*.35);
+   if(singleStep){
+    /* 枠内開始は開始位置から±1段まで。超えた分は強く抵抗する（18%だけ効き、最大0.15枚分） */
+    if(eff>startShift+1)eff=startShift+1+Math.min(.15,(eff-(startShift+1))*.18);
+    if(eff<startShift-1)eff=startShift-1-Math.min(.15,((startShift-1)-eff)*.18);
+   }
+   /* 端ではラバーバンド: 行き過ぎ分は35%だけ効き、最大0.45枚分で止まる */
+   if(bounds&&eff>bounds.max)eff=bounds.max+Math.min(.45,(eff-bounds.max)*.35);
+   if(bounds&&eff<bounds.min)eff=bounds.min-Math.min(.45,(bounds.min-eff)*.35);
    dragDy=(eff-revShift)*REV_STEP;
    Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='none';});
    applyRevTransforms();
@@ -768,7 +782,10 @@ function render(){
   v=Math.max(-3.5,Math.min(3.5,v));
   var items=revItems();var fi=revFrontIdx(items);
   var projected;
-  if(Math.abs(v)>=.45){
+  if(singleStep){
+   /* 枠内開始は速度に関係なく最大1段。28px超でその方向へ1段、以下なら元の位置へ戻る */
+   projected=startShift+(dy<-28?-1:dy>28?1:0);
+  }else if(Math.abs(v)>=.45){
    /* 慣性: 速度×減衰時間220ms分だけ先まで滑る（v=1.5px/msで約5枚、v=3で約10枚） */
    projected=shiftNow+v*220/REV_STEP;
   }else{
