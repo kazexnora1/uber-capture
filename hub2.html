@@ -221,12 +221,60 @@ var blkPopNext=false;
 var revFrontKey=null; /* リボルバー最前面のkey（履歴は'h:'+key、欄はrow.key、空欄は__blank） */
 var prevOffsetByKey={}; /* 次のrenderで編集ブロックをぷるんとさせる */
 
+/* 履歴の日付境界は午前4時（Uberのクエスト日付と同じ）。深夜稼働中は前日分を残し、
+   4時を過ぎたら前日以前のコピー済み行・履歴を消す。当日分は残す。 */
+function businessDayStart(now){
+ var d=new Date(now==null?Date.now():now);
+ if(d.getHours()<4)d.setDate(d.getDate()-1);
+ d.setHours(4,0,0,0);
+ return d.getTime();
+}
+/* 現在の案件として表示してよいか。受諾案件の表示条件と同じ
+   （受信から2時間以内、かつ提示分+30分以内）。 */
+function isCurrentCase(at,offeredMin,now){
+ if(!at)return false;
+ var age=(now==null?Date.now():now)-at;
+ return age>=-5*60000&&age<=2*3600000&&age<=((offeredMin||0)+30)*60000;
+}
+function pruneState(){
+ var now=Date.now(),start=businessDayStart(now),changed=false;
+ var hist=(state.history||[]).filter(function(h){return h&&h.addr&&h.ts>=start;}).slice(0,20);
+ if(hist.length!==(state.history||[]).length)changed=true;
+ state.history=hist;
+ var histTs={};
+ state.history.forEach(function(h){if(h.key)histTs[h.key]=Math.max(histTs[h.key]||0,h.ts||0);});
+ var rows=state.rows.filter(function(r){
+  if(!isCopied(r))return true; /* 入力途中の欄は消さない */
+  var ts=Math.max(state.done[r.key]||0,histTs[r.key]||0);
+  if(!ts)ts=r.at||0;
+  return ts>=start;
+ });
+ if(rows.length!==state.rows.length){
+  changed=true;state.rows=rows;
+  if(activeIdx>state.rows.length)activeIdx=state.rows.length;
+  var ak=activeRow().key;
+  if(state.activeKey!==ak)state.activeKey=ak;
+ }
+ if(revFrontKey&&revFrontKey!=='__blank'&&
+    !state.rows.some(function(r){return r.key===revFrontKey;})&&
+    !state.history.some(function(h){return 'h:'+(h.key||h.ts)===revFrontKey;}))
+  revFrontKey=activeRow().key;
+ if(state.latest){
+  var om=state.latest.offeredMin;
+  if(om==null){ /* 旧キャッシュ（offeredMin未保存）は同じ案件の欄から補う */
+   for(var i=0;i<state.rows.length;i++)
+    if(state.rows[i].at===state.latest.at){om=state.rows[i].offeredMin;break;}
+  }
+  if(!isCurrentCase(state.latest.at,om,now)){state.latest=null;changed=true;}
+ }
+ return changed;
+}
 function save(){
  var cut=Date.now()-24*3600000;
  Object.keys(state.done).forEach(function(k){if(state.done[k]<cut)delete state.done[k];});
  Object.keys(state.seen).forEach(function(k){if(state.seen[k]<cut)delete state.seen[k];});
- var today=new Date().toDateString();
- state.history=(state.history||[]).filter(function(h){return h&&h.addr&&new Date(h.ts).toDateString()===today;}).slice(0,20);
+ var start=businessDayStart();
+ state.history=(state.history||[]).filter(function(h){return h&&h.addr&&h.ts>=start;}).slice(0,20);
  try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -261,15 +309,14 @@ function rowsForCase(c){
 function ingestCases(cases){
  var now=Date.now();
  var eligible=cases.filter(function(c){
-  if(!c||c.status!=='accepted'||!c.at)return false;
-  var age=now-c.at;
-  return age>=-5*60000&&age<=2*3600000&&age<=((c.offeredMin||0)+30)*60000;
+  return !!(c&&c.status==='accepted'&&isCurrentCase(c.at,c.offeredMin,now));
  }).sort(function(a,b){return a.at-b.at;});
  var addedFocusKey=null,changed=false;
+ if(!eligible.length&&state.latest){state.latest=null;changed=true;} /* 現在の案件が無ければ上部は--に戻す */
  var curBefore=activeRow(); /* 追加前の選択欄で判定（追加後は新欄自体を指してしまう） */
  eligible.forEach(function(c){
   if(!state.latest||state.latest.at!==c.at||state.latest.effHourly!==c.effHourly||state.latest.returnMin!==c.returnMin)changed=true;
-  state.latest={effHourly:c.effHourly,returnMin:c.returnMin,at:c.at};
+  state.latest={effHourly:c.effHourly,returnMin:c.returnMin,at:c.at,offeredMin:c.offeredMin||0};
   if(state.seen[c.id])return;
   state.seen[c.id]=now;
   rowsForCase(c).forEach(function(r){
@@ -318,7 +365,10 @@ function onResume(){fetchCases();}
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')onResume();});
 window.addEventListener('pageshow',onResume);
 window.addEventListener('focus',onResume);
-setInterval(fetchCases,30000);
+setInterval(function(){
+ fetchCases();
+ if(pruneState()){save();render();} /* 4時境界・案件の期限切れを開いたままでも反映 */
+},30000);
 
 /* 表示 */
 /* 実効時給の数字遷移（NumberFlowの考え方）。tabular-numsで桁位置固定、400ms ease-out。
@@ -509,6 +559,7 @@ function applyRevTransforms(){
  });
 }
 function render(){
+ if(pruneState())save(); /* キャッシュ表示でも前日履歴・古い案件を出し続けない */
  if(revAnimId!==null){cancelAnimationFrame(revAnimId);revAnimId=null;revShift=0;dragDy=0;} /* 新案件等の再描画が来たら慣性は止めて現在地で描き直す（吸着完了時のrenderはアニメ終了後なので影響なし） */
  var rows=displayRows();
  if(activeIdx>=rows.length)activeIdx=rows.length-1;
@@ -517,12 +568,13 @@ function render(){
  setEff(latest&&latest.effHourly!=null?Number(latest.effHourly):null);
  document.getElementById('topRet').textContent=
   latest&&latest.returnMin!=null?'↩ '+latest.returnMin+'′':'↩ --';
- var nb=state.rows.length;
+ var currentRows=state.rows.filter(function(r){return isCurrentCase(r.at,r.offeredMin);});
+ var nb=currentRows.length;
  var badge=document.getElementById('autoBadge');
  badge.textContent=nb===0?'○':'●'.repeat(Math.min(nb,5));
  badge.style.color=nb===0?'#b9bdc2':'#0e7a3e';
  var seenStore={},storesHtml='';
- state.rows.forEach(function(r){
+ currentRows.forEach(function(r){
   if(!r.store||seenStore[r.caseId])return;
   seenStore[r.caseId]=true;
   storesHtml+='<span class="store"><span class="dot g"></span><span>'+esc(r.store)+'</span>'
@@ -967,6 +1019,7 @@ function mockAdditional(){
 }
 
 /* 起動 */
+if(pruneState())save();
 if(state.activeKey)setActiveByKey(state.activeKey);
 if(MOCK_MODE){
  document.getElementById('mockSeg').className='seg show';
