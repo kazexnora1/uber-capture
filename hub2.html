@@ -409,6 +409,8 @@ function revOpacity(off){
  return Math.max(.18,1-a*.32);
 }
 var dragDy=0,suppressClick=false;
+var revShift=0; /* 慣性回転中の分数位置（カード単位）。ドラッグ分dragDyと合わせて現在のずらし量になる */
+var revAnimId=null; /* 慣性アニメーションのrequestAnimationFrame id（回転中に触れたら止める） */
 var lastFrontKey=null;
 /* 履歴の✓を外す: その住所を編集可能な欄に変換して最前面のままブロック表示にする。
    位置はprevOffsetを引き継いで連続に動かす（跳ばない）。再コピーで履歴に戻る。 */
@@ -438,14 +440,15 @@ function applyRevTransforms(){
    ch.style.transform='translateY(calc(-50% + '+fy+'px))';
    ch.style.opacity='1';ch.style.zIndex='30';ch.style.pointerEvents='none';return;
   }
-  var off=parseFloat(ch.dataset.off||'0')+dragDy/REV_STEP;
+  var off=parseFloat(ch.dataset.off||'0')+revShift+dragDy/REV_STEP;
   ch.style.transform=revTransform(off);
   ch.style.opacity=revOpacity(off);
   ch.style.zIndex=String(20-Math.round(Math.abs(off)*2));
-  ch.style.pointerEvents=Math.abs(off)>3.2?'none':'auto';
+  ch.style.pointerEvents=(revAnimId!==null||Math.abs(off)>3.2)?'none':'auto'; /* 高速回転中は通過カードをタップ対象にしない */
  });
 }
 function render(){
+ if(revAnimId!==null){cancelAnimationFrame(revAnimId);revAnimId=null;revShift=0;dragDy=0;} /* 新案件等の再描画が来たら慣性は止めて現在地で描き直す（吸着完了時のrenderはアニメ終了後なので影響なし） */
  var rows=displayRows();
  if(activeIdx>=rows.length)activeIdx=rows.length-1;
  if(activeIdx<0)activeIdx=0;
@@ -555,38 +558,123 @@ function render(){
   :'#';
  renderPicker();
 }
-/* 上下スワイプでリボルバーを回す（入力欄エリア内のみ。テンキー・ピッカーとは干渉しない） */
+/* 上下スワイプでリボルバーを回す（入力欄エリア内のみ。テンキー・ピッカーとは干渉しない）。
+   勢いよくフリックすると速度に応じて慣性で複数枚回り、減速して最寄りにすぽっと吸着する。
+   ゆっくりドラッグは従来通り（28px超で1枚）。回転中に触れたらその場で止まる。 */
 (function(){
  var el=document.getElementById('drops');
- var startY=null,moved=false;
+ var startY=null,moved=false,samples=[],bounds=null,interrupted=false;
+ function now(){return (window.performance&&performance.now)?performance.now():Date.now();}
+ function clampIdx(items,i){return Math.max(0,Math.min(items.length-1,i));}
+ /* 吸着完了: 現在の分数位置をprevOffsetに渡し、renderのスプリングで枠へすぽっと入れる */
+ function settle(ni){
+  var items=revItems();var fi=revFrontIdx(items);
+  prevOffsetByKey={};
+  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+revShift;});
+  revShift=0;dragDy=0;
+  if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
+  render();
+ }
+ /* 慣性回転: revShiftをendShift手前までeaseOutで減速させ、最後はsettleのスプリングに渡す。
+    枠は固定のまま、カードだけが通過していく（間隔64px・カード高60pxなので重ならない）。 */
+ function animateTo(ni,endShift){
+  var from=revShift,dist=endShift-from;
+  if(Math.abs(dist)<.04||window.matchMedia('(prefers-reduced-motion: reduce)').matches){revShift=endShift;settle(ni);return;}
+  var dur=Math.max(320,Math.min(950,280+Math.abs(dist)*110));
+  var t0=now();
+  Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='none';});
+  function frame(t){
+   var k=Math.min(1,(t-t0)/dur);
+   var e=1-Math.pow(1-k,4); /* easeOutQuart: 初速が速く、滑らかに減速 */
+   revShift=from+dist*e;
+   applyRevTransforms();
+   if(k<1){revAnimId=requestAnimationFrame(frame);}
+   else{revAnimId=null;revShift=endShift;settle(ni);}
+  }
+  revAnimId=requestAnimationFrame(frame);
+ }
  el.addEventListener('touchstart',function(e){
-  startY=e.touches[0].clientY;moved=false;
+  interrupted=false;
+  if(revAnimId!==null){ /* 高速回転中に触れたらその場で止める（現在の分数位置を保持） */
+   cancelAnimationFrame(revAnimId);revAnimId=null;interrupted=true;
+   suppressClick=true; /* 止めるためのタップでカードのクリックを発火させない */
+  }
+  startY=e.touches[0].clientY;moved=false;dragDy=0;
+  samples=[{y:startY,t:now()}];
+  var items=revItems();var fi=revFrontIdx(items);
+  bounds={min:fi-(items.length-1),max:fi}; /* revShiftの可動域（端のカードが枠に来る位置） */
  },{passive:true});
  el.addEventListener('touchmove',function(e){
   if(startY===null)return;
-  dragDy=e.touches[0].clientY-startY;
-  if(Math.abs(dragDy)>8)moved=true;
+  var y=e.touches[0].clientY,t=now();
+  samples.push({y:y,t:t});
+  while(samples.length>2&&t-samples[0].t>120)samples.shift();
+  var rawDy=y-startY;
+  if(Math.abs(rawDy)>8)moved=true;
   if(moved&&e.cancelable)e.preventDefault();
   if(moved){
+   /* 端ではラバーバンド: 行き過ぎ分は35%だけ効き、最大0.45枚分で止まる */
+   var total=revShift+rawDy/REV_STEP,eff=total;
+   if(bounds&&total>bounds.max)eff=bounds.max+Math.min(.45,(total-bounds.max)*.35);
+   if(bounds&&total<bounds.min)eff=bounds.min-Math.min(.45,(bounds.min-total)*.35);
+   dragDy=(eff-revShift)*REV_STEP;
    Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='none';});
    applyRevTransforms();
   }
  },{passive:false});
- el.addEventListener('touchend',function(){
+ function onEnd(e,cancelled){
   if(startY===null)return;
-  var dy=dragDy;startY=null;dragDy=0;
+  var endY=(e.changedTouches&&e.changedTouches[0])?e.changedTouches[0].clientY:startY;
+  var dy=endY-startY; /* 生のドラッグ量（従来の28px判定用） */
+  var shiftNow=revShift+dragDy/REV_STEP;
+  startY=null;
   Array.prototype.forEach.call(el.children,function(ch){ch.style.transition='';});
-  if(!moved)return;
-  suppressClick=true;setTimeout(function(){suppressClick=false;},350);
+  if(!moved){
+   if(interrupted||revShift!==0){ /* 回転を止めただけのタップ: 最寄りのカードへ吸着 */
+    revShift=shiftNow;dragDy=0;
+    var items0=revItems();var fi0=revFrontIdx(items0);
+    var ni0=clampIdx(items0,fi0-Math.round(shiftNow));
+    animateTo(ni0,(fi0-ni0)-Math.sign((fi0-ni0)-shiftNow)*.1);
+    setTimeout(function(){suppressClick=false;},400);
+   }
+   return;
+  }
+  suppressClick=true;setTimeout(function(){suppressClick=false;},400);
+  /* フリック速度（px/ms）: 直近約100msのサンプルから。離す前に止めていたら0 */
+  var v=0,t=now();
+  if(!cancelled&&samples.length>1){
+   var last=samples[samples.length-1];
+   if(t-last.t<80){
+    var first=samples[0];
+    for(var i=samples.length-1;i>=0;i--){if(last.t-samples[i].t<=100)first=samples[i];else break;}
+    if(last.t>first.t)v=(last.y-first.y)/(last.t-first.t);
+   }
+  }
+  v=Math.max(-3.5,Math.min(3.5,v));
   var items=revItems();var fi=revFrontIdx(items);
-  /* ドラッグ中の分数位置から吸着させる（整数位置へ跳ばない） */
-  prevOffsetByKey={};
-  items.forEach(function(x,idx){prevOffsetByKey[x.key]=(idx-fi)+dy/REV_STEP;});
-  var step=dy<-28?1:dy>28?-1:0; /* 上スワイプ=次へ送る、下スワイプ=戻す */
-  var ni=Math.max(0,Math.min(items.length-1,fi+step));
-  if(ni!==fi){setFront(items[ni]);blkPopNext=true;save();}
-  render(); /* スプリング吸着でピタッと止まる */
- });
+  var projected;
+  if(Math.abs(v)>=.45){
+   /* 慣性: 速度×減衰時間220ms分だけ先まで滑る（v=1.5px/msで約5枚、v=3で約10枚） */
+   projected=shiftNow+v*220/REV_STEP;
+  }else{
+   /* ゆっくり: 従来通り28px超で1枚分を後押しして最寄りへ */
+   projected=shiftNow+(dy<-28?-.5:dy>28?.5:0);
+  }
+  var ni=clampIdx(items,fi-Math.round(projected));
+  var targetShift=fi-ni;
+  revShift=shiftNow;dragDy=0;
+  var endShift;
+  if(projected>bounds.max+.5||projected<bounds.min-.5){
+   /* 端に勢いよく当たる: 少しだけ行き過ぎてからスプリングで戻る（軽いバウンド） */
+   var excess=Math.abs(projected-targetShift);
+   endShift=targetShift+Math.sign(projected-targetShift)*Math.min(.32,.12+excess*.08);
+  }else{
+   endShift=targetShift-Math.sign(targetShift-shiftNow)*.1; /* 手前で渡してスプリング吸着 */
+  }
+  animateTo(ni,endShift);
+ }
+ el.addEventListener('touchend',function(e){onEnd(e,false);});
+ el.addEventListener('touchcancel',function(e){onEnd(e,true);});
 })();
 /* ページ全体のスクロール/ラバーバンド防止（ピッカー・履歴の内部スクロールは許可） */
 document.addEventListener('touchmove',function(e){
