@@ -378,8 +378,17 @@
     return Math.round(revenue / cycle * 60 / 50) * 50;
   },
 
+  /* 上振れ判定。報酬 ≈ max(320, 21.8×提示分) が相場で、提示分16分以上の
+     うち約7.7%が相場の1.1倍超に上振れる（2027-01-01 ログ1,837件で確認）。
+     価格÷提示分 ≥ 24.0円/分 かつ 提示分16分以上。¥320フロアの短い案件は
+     割り算で跳ねるだけなので除外する。 */
+  _isSurge: function (p) {
+    return p.price != null && p.minutes != null &&
+      p.minutes >= 16 && (p.price / p.minutes) >= 24.0;
+  },
+
   /* p: logic.parse() の結果。rawText: OCR全文（返却タグ検出用）。
-     順番: 実効時給 -> 返却型 -> 追加 -> ピック簡易店名 -> ドロップ簡易案内 -> 時間/戻り目安 */
+     順番: 上振れ -> 実効時給 -> 返却型 -> 追加 -> ピック簡易店名 -> ドロップ簡易案内 -> 時間/戻り目安 */
   speakV2: function (p, rawText) {
     if (!p || !p.store || !p.address) return '読み取りに失敗しました';
     var isReturn = /返却配[送達]対象/.test(rawText || '');
@@ -389,6 +398,7 @@
     if (isReturn) head.push('返却型');
     if (p.kind === '買い物代行') head.push('買い物代行');
     var sentences = [];
+    if (this._isSurge(p)) sentences.push('上振れ。');
     if (eff != null) sentences.push('実効時給、約' + eff + '円。');
     if (p.isAdditional) {
       head.push('追加の配達です');
@@ -426,7 +436,8 @@
     var drop = this._simpleDrop(p.address);
     var eff = this._effectiveHourly(p, drop, isReturn);
     var mark = eff == null ? '' : (eff >= 1400 ? '◎ ' : (eff >= 1300 ? '○ ' : (eff >= 1100 ? '△ ' : '× ')));
-    var title = mark + (eff != null ? '実効時給 ¥' + eff.toLocaleString('ja-JP') + ' ' : '') +
+    var title = (this._isSurge(p) ? '上振れ ' : '') + mark +
+      (eff != null ? '実効時給 ¥' + eff.toLocaleString('ja-JP') + ' ' : '') +
       this._simpleStoreName(p.store);
     var parts = [];
     if (isReturn) parts.push('返却型');
