@@ -16,7 +16,13 @@
 #picker{height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none}
 #picker.show{display:block;animation:pickerIn .24s var(--ease-snap)}
 @keyframes pickerIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-.top{flex:none;display:flex;justify-content:space-between;align-items:center;height:24px;padding:0;font-size:13px;color:var(--muted)}
+.top{flex:none;display:flex;justify-content:space-between;align-items:center;height:48px;padding:0;font-size:13px;color:var(--muted)}
+/* 戻り計測の手動開始スロット: 固定幅を常時確保し、ボタンが出ても他の要素が動かない */
+#topRetSlot{position:relative;flex:none;width:148px;height:44px}
+#topRet{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+#returnManualBtn{position:absolute;inset:0;display:none;height:44px;border:1.5px solid var(--accent);border-radius:var(--radius);background:var(--accent-soft);color:var(--accent-ink);font-size:16px;font-weight:700}
+#returnManualBtn:active{transform:scale(.97)}
+#returnManualBtn:disabled{opacity:.55}
 #autoBadge{font-size:12px;letter-spacing:2px;color:#9aa0a6}
 .top b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
 .seg{flex:none;display:none;background:#ececea;border-radius:var(--radius);padding:4px;margin-bottom:8px}
@@ -169,7 +175,7 @@ button.cpbadge:active{transform:scale(.9)}
  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style></head><body><div class="wrap">
-<div class="top"><b id="topEff">¥--</b><span id="autoBadge">○</span><span class="note busy" id="statusNote">●</span><span id="topRet">↩ --</span></div>
+<div class="top"><b id="topEff">¥--</b><span id="autoBadge">○</span><span class="note busy" id="statusNote">●</span><span id="topRetSlot"><span id="topRet">↩ --</span><button id="returnManualBtn" type="button" aria-label="戻り計測を開始">戻り計測を開始</button></span></div>
 <div class="seg" id="mockSeg"><button onclick="mockMode('single')">1</button><button onclick="mockMode('double')">×2</button><button onclick="mockAdditional()">+</button></div>
 
 <div class="card pick"><div id="stores"></div></div>
@@ -1057,18 +1063,26 @@ if(MOCK_MODE){
  *    cases を見て、直近受諾案件の完了予定（受信+提示分）を
  *    過ぎたら「戻り計測を開始しますか？」を大きく出す。
  *    戻り目安0分（エリア内）の案件では出さない。
- *  - はい → api returnStart ＋ watchPosition 開始。
+ *  - 手動開始（2027-01-02）: 提示より早く配達が終わった時用に、
+ *    タイマー切れ前でも上部バーの「戻り計測を開始」ボタンで
+ *    その場で開始できる。ボタンは固定幅スロット内に出るので
+ *    他の要素は動かない。開始時刻は押した時刻。
+ *  - はい／手動開始 → api returnStart ＋ watchPosition 開始。
  *    駅1km圏に入ったら api returnArrive して結果表示。
- *  - いいえ → その案件では二度と出さない。
+ *  - いいえ → その案件では二度と出さない（手動ボタンも出さない）。
  *  - 計測中は画面下に小さく「戻り計測中 ○分 / 中止」を出す。
  *    中止は停車時だけ触る想定。走行中の操作は増やさない
  *    （到達検知は自動、Shortcut到着オートメーションでも可）。
  *  - 状態は localStorage に残し、再読込・再オープンで再開。
  * ============================================================ */
 (function(){
- var LS='hub2-return-measure-v1';
+ var MOCK=(typeof MOCK_MODE!=='undefined'&&MOCK_MODE);
+ var LS='hub2-return-measure-v1'+(MOCK?'-mock':''); /* モック計測を本番に混ぜない */
  var STATION={lat:35.6980,lng:139.4135},RADIUS_M=1000;
  var st={asked:{},measuring:null};
+ var candidate=null; /* 手動開始できる直近受諾案件 {id,returnMin,at,offeredMin} */
+ var promptCaseId=null; /* 「開始しますか？」表示中は手動ボタンを隠す */
+ var starting=false;
  try{var s=JSON.parse(localStorage.getItem(LS)||'null');if(s)st=s;}catch(e){}
  function save(){try{localStorage.setItem(LS,JSON.stringify(st));}catch(e){}}
  function distM(lat,lng){
@@ -1086,7 +1100,27 @@ if(MOCK_MODE){
   'font:600 17px/1.4 -apple-system,sans-serif;display:none;'+
   'box-shadow:0 8px 24px rgba(0,0,0,.35)';
  document.body.appendChild(box);
- function hide(){box.style.display='none';box.innerHTML='';}
+ function hide(){box.style.display='none';box.innerHTML='';promptCaseId=null;updateManual();}
+ /* 手動開始ボタン（上部バーの固定幅スロット内。出現しても他は動かない） */
+ var manualBtn=document.getElementById('returnManualBtn');
+ var topRetEl=document.getElementById('topRet');
+ function updateManual(){
+  if(!manualBtn)return;
+  var show=!!(candidate&&!st.measuring&&!promptCaseId&&!st.asked[candidate.id]);
+  manualBtn.style.display=show?'block':'none';
+  if(topRetEl)topRetEl.style.visibility=show?'hidden':'visible';
+  if(show){
+   manualBtn.disabled=starting;
+   manualBtn.textContent=starting?'開始中…':'戻り計測を開始';
+   manualBtn.setAttribute('aria-label',
+    '戻り計測を開始（目安'+candidate.returnMin+'分）');
+  }
+ }
+ if(manualBtn)manualBtn.onclick=function(){
+  if(!candidate||starting)return;
+  if(!validCandidate(candidate,Date.now())){candidate=null;updateManual();return;}
+  startMeasure(candidate);
+ };
  function btn(label,bg){
   var b=document.createElement('button');
   b.textContent=label;
@@ -1101,13 +1135,14 @@ if(MOCK_MODE){
   if(tickId){clearInterval(tickId);tickId=null;}
  }
  function finish(msg){
-  stopWatch();st.measuring=null;save();
+  stopWatch();st.measuring=null;save();updateManual();
   box.innerHTML='';
   var p=document.createElement('div');p.textContent=msg;box.appendChild(p);
   box.style.display='block';
   setTimeout(hide,8000);
  }
  function arrive(lat,lng){
+  if(MOCK){finish('戻り実測（モック）');return;}
   callApi('returnArrive',[lat,lng]).then(function(res){
    if(res&&res.status==='ok'){
     finish('戻り実測 '+res.sample.minutes+'分（'+res.sample.dropLabel+
@@ -1131,13 +1166,14 @@ if(MOCK_MODE){
  }
  function showMeasuring(){
   if(!st.measuring){hide();return;}
+  updateManual();
   box.innerHTML='';
   var p=document.createElement('div');
   var row=document.createElement('div');
   row.style.cssText='display:flex;gap:12px;margin-top:12px';
   var stop=btn('中止','#555');
   stop.onclick=function(){
-   callApi('returnCancel',[]).catch(function(){});
+   if(!MOCK)callApi('returnCancel',[]).catch(function(){});
    finish('戻り計測を中止したよ');
   };
   row.appendChild(stop);
@@ -1151,7 +1187,35 @@ if(MOCK_MODE){
   if(tickId)clearInterval(tickId);
   tickId=setInterval(tick,30000);
  }
+ /* 開始（プロンプトの「はい」と手動ボタン共通）。
+    開始時刻は押した時刻をサーバーへ渡す（通信遅延で短くならない）。 */
+ function startMeasure(c){
+  if(starting||st.measuring)return;
+  var tapAt=Date.now();
+  if(MOCK){
+   st.asked[c.id]=1;
+   st.measuring={caseId:c.id,label:'モック',startAt:tapAt};
+   save();hide();showMeasuring();startWatch();
+   return;
+  }
+  starting=true;updateManual();
+  callApi('returnStart',[c.id,tapAt]).then(function(res){
+   starting=false;
+   if(res&&res.status==='ok'){
+    st.asked[c.id]=1;
+    st.measuring={caseId:c.id,label:res.pending.dropLabel,startAt:tapAt};
+    save();hide();showMeasuring();startWatch();
+   }else{
+    updateManual();
+    finish('戻り計測を開始できなかったよ。もう一度押してみて');
+   }
+  }).catch(function(){
+   starting=false;updateManual();
+   finish('戻り計測を開始できなかったよ（通信？）。もう一度押してみて');
+  });
+ }
  function ask(c){
+  promptCaseId=c.id;updateManual();
   box.innerHTML='';
   var p=document.createElement('div');
   p.textContent='戻り計測を開始しますか？（'+(c.dropLabel||'')+
@@ -1159,40 +1223,62 @@ if(MOCK_MODE){
   var row=document.createElement('div');
   row.style.cssText='display:flex;gap:12px;margin-top:12px';
   var yes=btn('はい','#0e7a3e'),no=btn('いいえ','#555');
-  yes.onclick=function(){
-   st.asked[c.id]=1;save();hide();
-   callApi('returnStart',[c.id]).then(function(res){
-    if(res&&res.status==='ok'){
-     st.measuring={caseId:c.id,label:res.pending.dropLabel,startAt:Date.now()};
-     save();showMeasuring();startWatch();
-    }
-   }).catch(function(){});
-  };
+  yes.onclick=function(){hide();startMeasure(c);};
   no.onclick=function(){st.asked[c.id]=1;save();hide();};
   row.appendChild(yes);row.appendChild(no);
   box.appendChild(p);box.appendChild(row);
   box.style.display='block';
  }
+ /* 手動開始の候補としてよいか: 直近受諾・戻り目安>0・未回答。
+    受信から2時間超の古い案件では出さない。 */
+ function validCandidate(c,now){
+  if(!c||!c.id||!c.at)return false;
+  if(!c.returnMin||c.returnMin<=0)return false; /* エリア内は測らない */
+  if(st.asked[c.id])return false;
+  var age=now-c.at;
+  return age>=-5*60000&&age<=2*3600000;
+ }
+ /* ローカル表示中の現在案件から即候補を作る（API待ちでボタンを遅らせない）。
+    state.latest と受信時刻が一致する欄だけ（古い欄の誤開始防止）。 */
+ function localCandidate(now){
+  try{
+   if(typeof state==='undefined'||!state.latest||!state.rows)return null;
+   var best=null;
+   state.rows.forEach(function(r){
+    if(!r.caseId||r.at!==state.latest.at)return;
+    if(typeof isCurrentCase==='function'&&!isCurrentCase(r.at,r.offeredMin,now))return;
+    var c={id:r.caseId,at:r.at,offeredMin:r.offeredMin,returnMin:r.returnMin};
+    if(validCandidate(c,now)&&(!best||c.at>best.at))best=c;
+   });
+   return best;
+  }catch(e){return null;}
+ }
  function check(){
   if(st.measuring){
    if(Date.now()-st.measuring.startAt>90*60000){
-    callApi('returnCancel',[]).catch(function(){});
+    if(!MOCK)callApi('returnCancel',[]).catch(function(){});
     finish('計測が長すぎたので破棄したよ');
    }else{showMeasuring();startWatch();}
    return;
   }
+  var now0=Date.now();
+  var local=localCandidate(now0);
+  if(local){candidate=local;updateManual();}
+  if(MOCK){candidate=local;updateManual();return;}
   callApi('cases',[20]).then(function(res){
    if(!res||res.status!=='ok')return;
    var now=Date.now();
-   for(var i=0;i<res.cases.length;i++){
-    var c=res.cases[i];
-    if(c.status!=='accepted'||!c.at||!c.offeredMin)continue;
-    if(!c.returnMin||c.returnMin<=0)continue; /* エリア内は測らない */
-    if(st.asked[c.id])continue;
-    var eta=c.at+c.offeredMin*60000;
-    /* タイマー切れ後〜30分以内だけ聞く（古い案件で蒸し返さない） */
-    if(now>=eta&&now-eta<=30*60000){ask(c);return;}
-   }
+   var list=res.cases.filter(function(c){
+    return c.status==='accepted'&&validCandidate(c,now);
+   }).sort(function(a,b){return b.at-a.at;});
+   candidate=list.length?list[0]:null;
+   updateManual();
+   if(!candidate||!candidate.offeredMin)return;
+   if(promptCaseId===candidate.id)return; /* 表示中プロンプトを作り直さない */
+   var eta=candidate.at+candidate.offeredMin*60000;
+   /* タイマー切れ後〜30分以内だけ聞く（古い案件で蒸し返さない）。
+      それより前は手動ボタン、それより後は手動ボタンだけ残る。 */
+   if(now>=eta&&now-eta<=30*60000)ask(candidate);
   }).catch(function(){});
  }
  /* asked の肥大化防止: 直近50件だけ残す */

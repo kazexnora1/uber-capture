@@ -1971,9 +1971,10 @@
  * this.HISTORY_FILE / this.SHEET_PROP を使う。
  *
  * 方式:
- *  - api_returnStart(caseId): 「戻り計測を開始しますか？」に
- *    はい、で呼ぶ。開始時刻＝サーバー時刻（≒タイマー切れ
- *    ≒配達完了）。ドロップは町丁目までだけ保存（番地なし）。
+ *  - api_returnStart(caseId, startAtMs): 「戻り計測を開始しますか？」に
+ *    はい、または手動開始ボタンで呼ぶ。開始時刻は押した時刻
+ *    （startAtMs、妥当な範囲内のみ採用。無ければサーバー時刻）。
+ *    ドロップは町丁目までだけ保存（番地なし）。
  *  - api_returnArrive(lat,lng): 1km圏到達で呼ぶ（ハブの
  *    watchPosition / Shortcut到着オートメーション共通）。
  *    圏外なら何もしない。計測中に次案件を受諾していたら
@@ -2012,7 +2013,7 @@
     return { city: '', town: '', chome: '' };
   },
 
-  api_returnStart: function (caseId) {
+  api_returnStart: function (caseId, startAtMs) {
     var history = this.readJson(this.HISTORY_FILE, []);
     var hit = null;
     for (var i = 0; i < history.length; i++) {
@@ -2030,6 +2031,13 @@
     try { mod = eval(this.loadSrc('logic', this.SRC_LOGIC)); } catch (e) {}
     if (mod) { try { drop = mod._simpleDrop(hit.address || ''); } catch (e2) {} }
     var now = new Date();
+    /* 押した時刻（手動開始・はい共通）。時計ずれ・不正値対策に
+       サーバー時刻の5分前〜1分後だけ採用し、それ以外はサーバー時刻。 */
+    var tapMs = Number(startAtMs);
+    if (isFinite(tapMs) && tapMs >= now.getTime() - 5 * 60000 &&
+        tapMs <= now.getTime() + 60000) {
+      now = new Date(tapMs);
+    }
     var pending = {
       caseId: hit.id || hit.imageId || '',
       city: t.city, town: t.town, chome: t.chome,
