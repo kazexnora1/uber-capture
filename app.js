@@ -1964,6 +1964,188 @@
     return { status: 'ok', cases: cases, serverTime: new Date().toISOString() };
   },
 
+/* ============================================================
+ * 戻り計測（2027-01-01）
+ * app.js のオブジェクト内（api_cases の後など）に貼り込む断片。
+ * 既存の this.readJson / this.writeJson / this.getSheet_ /
+ * this.HISTORY_FILE / this.SHEET_PROP を使う。
+ *
+ * 方式:
+ *  - api_returnStart(caseId): 「戻り計測を開始しますか？」に
+ *    はい、で呼ぶ。開始時刻＝サーバー時刻（≒タイマー切れ
+ *    ≒配達完了）。ドロップは町丁目までだけ保存（番地なし）。
+ *  - api_returnArrive(lat,lng): 1km圏到達で呼ぶ（ハブの
+ *    watchPosition / Shortcut到着オートメーション共通）。
+ *    圏外なら何もしない。計測中に次案件を受諾していたら
+ *    破棄（綺麗なサンプルだけ残す）。
+ *  - api_returnStats(): 町丁目別の実測中央値・件数・表との差。
+ * 保存先: Drive return-measure.json ＋ UberLogブック内
+ *         シート「戻り実測」（無ければ作る）。
+ * ============================================================ */
+
+  RETURN_MEASURE_FILE: 'return-measure.json',
+  STATION_LAT: 35.6980,
+  STATION_LNG: 139.4135,
+  RETURN_RADIUS_M: 1000,
+  RETURN_MAX_MIN: 90,
+
+  returnDistM_: function (lat, lng) {
+    var R = 6371000, rad = Math.PI / 180;
+    var dLat = (lat - this.STATION_LAT) * rad;
+    var dLng = (lng - this.STATION_LNG) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.STATION_LAT * rad) * Math.cos(lat * rad) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  },
+
+  /* 住所から市・町・丁目だけ抜く（番地は保存しない） */
+  returnTownOf_: function (address) {
+    var s = String(address || '').replace(/\s+/g, '')
+      .replace(/[０-９]/g, function (c) {
+        return '0123456789'['０１２３４５６７８９'.indexOf(c)];
+      });
+    var m = s.match(/^(.+?[市区町村])([^0-9]+?)([0-9]+)丁目/);
+    if (m) return { city: m[1], town: m[2], chome: m[3] };
+    m = s.match(/^(.+?[市区町村])([^0-9]+?)(?:[0-9]|$)/);
+    if (m) return { city: m[1], town: m[2], chome: '' };
+    return { city: '', town: '', chome: '' };
+  },
+
+  api_returnStart: function (caseId) {
+    var history = this.readJson(this.HISTORY_FILE, []);
+    var hit = null;
+    for (var i = 0; i < history.length; i++) {
+      if (history[i].id === caseId || history[i].imageId === caseId) { hit = history[i]; break; }
+    }
+    if (!hit) {
+      /* idが取れなければ直近の受諾案件 */
+      for (var j = 0; j < history.length; j++) {
+        if (history[j].decision === '受けた') { hit = history[j]; break; }
+      }
+    }
+    if (!hit) return { status: 'notfound' };
+    var t = this.returnTownOf_(hit.address || '');
+    var mod = null, drop = null;
+    try { mod = eval(this.loadSrc('logic', this.SRC_LOGIC)); } catch (e) {}
+    if (mod) { try { drop = mod._simpleDrop(hit.address || ''); } catch (e2) {} }
+    var now = new Date();
+    var pending = {
+      caseId: hit.id || hit.imageId || '',
+      city: t.city, town: t.town, chome: t.chome,
+      dropLabel: drop ? drop.label : (t.city + t.town + t.chome),
+      returnMinEst: drop ? drop.returnMin : null,
+      offeredMin: hit.minutes != null ? hit.minutes : null,
+      startAt: now.toISOString()
+    };
+    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+    data.pending = pending; /* 同時に1件だけ。新しい開始で上書き */
+    this.writeJson(this.RETURN_MEASURE_FILE, data);
+    return { status: 'ok', pending: pending };
+  },
+
+  api_returnCancel: function () {
+    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+    data.pending = null;
+    this.writeJson(this.RETURN_MEASURE_FILE, data);
+    return { status: 'ok' };
+  },
+
+  api_returnArrive: function (lat, lng) {
+    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+    if (!data.pending) return { status: 'none' };
+    var la = Number(lat), ln = Number(lng);
+    if (isFinite(la) && isFinite(ln)) {
+      var dist = this.returnDistM_(la, ln);
+      if (dist > this.RETURN_RADIUS_M) {
+        return { status: 'outside', distM: Math.round(dist) };
+      }
+    }
+    var start = new Date(data.pending.startAt).getTime();
+    var now = Date.now();
+    var minutes = (now - start) / 60000;
+    if (!(minutes > 0) || minutes > this.RETURN_MAX_MIN) {
+      data.pending = null;
+      this.writeJson(this.RETURN_MEASURE_FILE, data);
+      return { status: 'expired', minutes: Math.round(minutes * 10) / 10 };
+    }
+    /* 計測中に次案件を受諾していたら破棄（寄り道・数珠り混入防止） */
+    var history = this.readJson(this.HISTORY_FILE, []);
+    for (var i = 0; i < history.length; i++) {
+      var h = history[i];
+      if ((h.id || h.imageId) === data.pending.caseId) continue;
+      if (h.decision === '受けた' && h.decisionAt &&
+          new Date(h.decisionAt).getTime() > start) {
+        data.pending = null;
+        this.writeJson(this.RETURN_MEASURE_FILE, data);
+        return { status: 'discarded', reason: 'next-accepted' };
+      }
+    }
+    var sample = {
+      caseId: data.pending.caseId,
+      city: data.pending.city, town: data.pending.town, chome: data.pending.chome,
+      dropLabel: data.pending.dropLabel,
+      returnMinEst: data.pending.returnMinEst,
+      offeredMin: data.pending.offeredMin,
+      startAt: data.pending.startAt,
+      arriveAt: new Date(now).toISOString(),
+      minutes: Math.round(minutes * 10) / 10
+    };
+    data.samples.push(sample);
+    data.pending = null;
+    this.writeJson(this.RETURN_MEASURE_FILE, data);
+    try { this.appendReturnSheet_(sample); } catch (e) {}
+    return { status: 'ok', sample: sample };
+  },
+
+  appendReturnSheet_: function (s) {
+    var props = PropertiesService.getScriptProperties();
+    var id = props.getProperty(this.SHEET_PROP);
+    if (!id) return;
+    var ss = SpreadsheetApp.openById(id);
+    var sh = ss.getSheetByName('戻り実測');
+    if (!sh) {
+      sh = ss.insertSheet('戻り実測');
+      sh.getRange(1, 1, 1, 8).setValues([[
+        '開始', '到達', '市', '町', '丁目', '実測分', '戻り目安', '提示分'
+      ]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+    sh.appendRow([s.startAt, s.arriveAt, s.city, s.town, s.chome,
+      s.minutes, s.returnMinEst, s.offeredMin]);
+  },
+
+  api_returnStats: function () {
+    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+    var groups = {};
+    (data.samples || []).forEach(function (s) {
+      var key = s.city + s.town + (s.chome ? s.chome + '丁目' : '');
+      if (!groups[key]) groups[key] = { key: key, mins: [], ests: [] };
+      groups[key].mins.push(s.minutes);
+      if (s.returnMinEst != null) groups[key].ests.push(s.returnMinEst);
+    });
+    var median = function (a) {
+      if (!a.length) return null;
+      var b = a.slice().sort(function (x, y) { return x - y; });
+      var m = Math.floor(b.length / 2);
+      return b.length % 2 ? b[m] : Math.round((b[m - 1] + b[m]) / 2 * 10) / 10;
+    };
+    var rows = Object.keys(groups).map(function (k) {
+      var g = groups[k];
+      var med = median(g.mins), est = median(g.ests);
+      return {
+        town: k, n: g.mins.length, medianMin: med, estMin: est,
+        diff: (med != null && est != null) ? Math.round((med - est) * 10) / 10 : null
+      };
+    }).sort(function (a, b) { return b.n - a.n; });
+    return {
+      status: 'ok',
+      total: (data.samples || []).length,
+      pending: data.pending || null,
+      rows: rows
+    };
+  },
+
   /**
    * 受諾/見送りラベルを付ける（2026-12-19）。
    * キャプチャ30秒後のダイアログ回答を履歴の decision に保存する。
