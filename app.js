@@ -1979,6 +1979,8 @@
  *    watchPosition / Shortcut到着オートメーション共通）。
  *    圏外なら何もしない。計測中に次案件を受諾していたら
  *    破棄（綺麗なサンプルだけ残す）。
+ *    確定は冪等: ロックで直列化し、計測ID（caseId+開始時刻）
+ *    で重複判定するので、複数経路から同時に来ても1行だけ書く。
  *  - api_returnStats(): 町丁目別の実測中央値・件数・表との差。
  * 保存先: Drive return-measure.json ＋ UberLogブック内
  *         シート「戻り実測」（無ければ作る）。
@@ -1989,6 +1991,27 @@
   STATION_LNG: 139.4135,
   RETURN_RADIUS_M: 1000,
   RETURN_MAX_MIN: 90,
+
+  /* 計測ID: 同一計測の確定が複数経路から来ても1回だけ書くための鍵。
+     旧pending（measureIdなし）は caseId+開始時刻 で代用する。 */
+  returnMeasureId_: function (p) {
+    if (!p) return '';
+    return p.measureId || ((p.caseId || '') + '|' + (p.startAt || ''));
+  },
+
+  /* 戻り計測の読み書きを直列化する。確定が同時多発しても、
+     先に確定した側がpendingを消してから次が読むので重複しない。
+     ロックが取れなくても処理は続ける（重複判定側でも防ぐ）。 */
+  withReturnLock_: function (fn) {
+    var lock = LockService.getScriptLock();
+    var got = false;
+    try { lock.waitLock(30000); got = true; } catch (e) {}
+    try {
+      return fn.call(this);
+    } finally {
+      if (got) { try { lock.releaseLock(); } catch (e2) {} }
+    }
+  },
 
   returnDistM_: function (lat, lng) {
     var R = 6371000, rad = Math.PI / 180;
@@ -2046,22 +2069,66 @@
       offeredMin: hit.minutes != null ? hit.minutes : null,
       startAt: now.toISOString()
     };
-    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
-    data.pending = pending; /* 同時に1件だけ。新しい開始で上書き */
-    this.writeJson(this.RETURN_MEASURE_FILE, data);
-    return { status: 'ok', pending: pending };
+    pending.measureId = this.returnMeasureId_(pending);
+    return this.withReturnLock_(function () {
+      var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+      /* 同じ案件は1回だけ測る。確定済みなら再開始しない
+         （確定直後に開始が遅れて届いても二重計測にならない）。 */
+      if (pending.caseId) {
+        var done = (data.samples || []).filter(function (s) {
+          return s.caseId === pending.caseId;
+        })[0];
+        if (done) return { status: 'duplicate', sample: done };
+      }
+      /* 二重タップ等で同じ案件の開始が重なったら、最初の開始時刻を保つ */
+      if (data.pending && pending.caseId &&
+          data.pending.caseId === pending.caseId) {
+        var ageMin = (Date.now() - new Date(data.pending.startAt).getTime()) / 60000;
+        if (ageMin >= 0 && ageMin <= this.RETURN_MAX_MIN) {
+          return { status: 'ok', pending: data.pending, duplicate: true };
+        }
+      }
+      data.pending = pending; /* 同時に1件だけ。新しい開始で上書き */
+      this.writeJson(this.RETURN_MEASURE_FILE, data);
+      return { status: 'ok', pending: pending };
+    });
   },
 
   api_returnCancel: function () {
-    var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
-    data.pending = null;
-    this.writeJson(this.RETURN_MEASURE_FILE, data);
-    return { status: 'ok' };
+    return this.withReturnLock_(function () {
+      var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
+      data.pending = null;
+      this.writeJson(this.RETURN_MEASURE_FILE, data);
+      return { status: 'ok' };
+    });
   },
 
   api_returnArrive: function (lat, lng) {
+    /* 確定全体をロックで直列化する。ハブwatchPositionと到着
+       オートメーションが同時に来ても、先の1件だけが書き、
+       後続はpendingなし（または確定済み判定）で無反応になる。 */
+    return this.withReturnLock_(function () {
     var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
     if (!data.pending) return { status: 'none' };
+    var measureId = this.returnMeasureId_(data.pending);
+    /* 確定済み判定: samples内の計測ID／同一案件、または直近の
+       確定フラグ（Drive読みが古い場合の保険）に当たれば書かない。 */
+    var already = (data.samples || []).filter(function (s) {
+      return this.returnMeasureId_(s) === measureId ||
+        (data.pending.caseId && s.caseId === data.pending.caseId);
+    }.bind(this))[0];
+    if (!already) {
+      try {
+        if (CacheService.getScriptCache().get('returnDone:' + measureId)) {
+          already = { measureId: measureId, caseId: data.pending.caseId };
+        }
+      } catch (e0) {}
+    }
+    if (already) {
+      data.pending = null;
+      this.writeJson(this.RETURN_MEASURE_FILE, data);
+      return { status: 'duplicate', sample: already };
+    }
     var la = Number(lat), ln = Number(lng);
     if (isFinite(la) && isFinite(ln)) {
       var dist = this.returnDistM_(la, ln);
@@ -2090,6 +2157,7 @@
       }
     }
     var sample = {
+      measureId: measureId,
       caseId: data.pending.caseId,
       city: data.pending.city, town: data.pending.town, chome: data.pending.chome,
       dropLabel: data.pending.dropLabel,
@@ -2102,8 +2170,12 @@
     data.samples.push(sample);
     data.pending = null;
     this.writeJson(this.RETURN_MEASURE_FILE, data);
+    try {
+      CacheService.getScriptCache().put('returnDone:' + measureId, '1', 21600);
+    } catch (e3) {}
     try { this.appendReturnSheet_(sample); } catch (e) {}
     return { status: 'ok', sample: sample };
+    });
   },
 
   appendReturnSheet_: function (s) {
@@ -2125,8 +2197,16 @@
 
   api_returnStats: function () {
     var data = this.readJson(this.RETURN_MEASURE_FILE, { pending: null, samples: [] });
-    var groups = {};
+    /* 過去の重複行が残っていても集計では1件に数える */
+    var seen = {}, samples = [];
     (data.samples || []).forEach(function (s) {
+      var key = this.returnMeasureId_(s);
+      if (key && seen[key]) return;
+      if (key) seen[key] = true;
+      samples.push(s);
+    }.bind(this));
+    var groups = {};
+    samples.forEach(function (s) {
       var key = s.city + s.town + (s.chome ? s.chome + '丁目' : '');
       if (!groups[key]) groups[key] = { key: key, mins: [], ests: [] };
       groups[key].mins.push(s.minutes);
@@ -2148,12 +2228,11 @@
     }).sort(function (a, b) { return b.n - a.n; });
     return {
       status: 'ok',
-      total: (data.samples || []).length,
+      total: samples.length,
       pending: data.pending || null,
       rows: rows
     };
   },
-
   /**
    * 受諾/見送りラベルを付ける（2026-12-19）。
    * キャプチャ30秒後のダイアログ回答を履歴の decision に保存する。
